@@ -1,0 +1,86 @@
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  getDb,
+  getSystemSettings,
+  recordTelegramOptIn,
+} from '@/lib/server/db';
+import {
+  extractStartCampaignCode,
+  type TelegramUpdatePayload,
+  validateOwnContactUpdate,
+  verifyWebhookSecretHeader,
+} from '@/lib/domain/telegram';
+
+export const runtime = 'nodejs';
+
+export async function POST(
+  req: NextRequest,
+  context: { params: Promise<{ secret: string }> }
+) {
+  const { secret } = await context.params;
+  const db = getDb();
+  const settings = getSystemSettings(db);
+
+  if (!secret || secret !== settings.webhook_secret_path) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+  }
+
+  const expectedToken = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ?? '';
+  if (expectedToken.length > 0) {
+    const headerVal = req.headers.get('x-telegram-bot-api-secret-token');
+    if (!verifyWebhookSecretHeader(headerVal, expectedToken)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+  }
+
+  let update: TelegramUpdatePayload;
+  try {
+    update = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+
+  if (update.message?.text?.startsWith('/start') && update.message.chat?.id) {
+    const code = extractStartCampaignCode(update.message.text);
+    if (botToken) {
+      await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: update.message.chat.id,
+          text:
+            'برای تایید شماره تلفن خود در سامانه، فقط شماره تلفن شما (بدون نام یا شناسه تلگرام) ثبت می‌شود. ' +
+            'در صورت تمایل دکمه «اشتراک‌گذاری شماره من» را بزنید. در هر زمان می‌توانید درخواست حذف دهید.' +
+            (code ? `\nکد کمپین: ${code}` : ''),
+          reply_markup: {
+            keyboard: [[{ text: 'اشتراک‌گذاری شماره من', request_contact: true }]],
+            resize_keyboard: true,
+            one_time_keyboard: true,
+          },
+        }),
+      }).catch(() => undefined);
+    }
+    return NextResponse.json({ ok: true, action: 'prompted_contact_share' });
+  }
+
+  const validation = validateOwnContactUpdate(update);
+  if (!validation.ok) {
+    return NextResponse.json({
+      ok: false,
+      rejected_reason: validation.reason,
+    });
+  }
+
+  const result = recordTelegramOptIn(db, {
+    updateId: validation.updateId,
+    phoneE164: validation.phoneE164,
+    campaignCode: validation.campaignCode,
+  });
+
+  return NextResponse.json({
+    ok: true,
+    status: result.status,
+  });
+}

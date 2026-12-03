@@ -1,0 +1,6 @@
+{
+  "name": "مدیریت شماره‌های تایید شده تلگرام",
+  "description": "سامانه مدیریت و راستی‌آزمایی رضایت‌محور شماره‌های تلگرام مبتنی بر Cloudflare Workers و D1",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

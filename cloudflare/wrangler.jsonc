@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "telegram-optin-number-manager",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-05-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "telegram_optin_db",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "OPTIN_QUEUE",
+        "queue": "telegram-optin-jobs"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "telegram-optin-jobs",
+        "max_batch_size": 50,
+        "max_batch_timeout": 5
+      }
+    ]
+  },
+  "r2_buckets": [
+    {
+      "binding": "EXPORTS_BUCKET",
+      "bucket_name": "telegram-optin-exports"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 * * * *"]
+  }
+}
