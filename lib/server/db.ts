@@ -97,7 +97,7 @@ function wrapD1(d1: D1DatabaseLike): AppDatabase {
     },
     async batch(statements) {
       const results: Array<{ changes: number }> = [];
-      const CHUNK_SIZE = 250;
+      const CHUNK_SIZE = 100;
       for (let i = 0; i < statements.length; i += CHUNK_SIZE) {
         const chunk = statements.slice(i, i + CHUNK_SIZE);
         const prepared = chunk.map((s) =>
@@ -124,7 +124,6 @@ export async function getDb(): Promise<AppDatabase> {
     const db = wrapD1(cfEnv.DB);
     if (!initializedD1s.has(cfEnv.DB)) {
       await initializeSchema(db);
-      await seedDemoDataIfEmpty(db);
       initializedD1s.add(cfEnv.DB);
     }
     return db;
@@ -182,17 +181,23 @@ export async function initializeSchema(db: AppDatabase): Promise<void> {
         id TEXT PRIMARY KEY,
         code TEXT NOT NULL UNIQUE,
         name TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'collecting',
+        status TEXT NOT NULL DEFAULT 'collecting' CHECK (status IN ('draft', 'collecting', 'paused', 'completed', 'cancelled')),
         created_at TEXT NOT NULL,
         completed_at TEXT
       )`,
+    },
+    {
+      sql: 'CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status)',
+    },
+    {
+      sql: 'CREATE INDEX IF NOT EXISTS idx_campaigns_created ON campaigns(created_at DESC)',
     },
     {
       sql: `CREATE TABLE IF NOT EXISTS verified_numbers (
         id TEXT PRIMARY KEY,
         phone_e164 TEXT NOT NULL UNIQUE,
         campaign_id TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'not_verified',
+        status TEXT NOT NULL DEFAULT 'not_verified' CHECK (status IN ('telegram_confirmed', 'not_verified')),
         consent_at TEXT,
         source TEXT NOT NULL,
         created_at TEXT NOT NULL,
@@ -204,6 +209,9 @@ export async function initializeSchema(db: AppDatabase): Promise<void> {
     },
     {
       sql: 'CREATE INDEX IF NOT EXISTS idx_verified_numbers_status ON verified_numbers(status)',
+    },
+    {
+      sql: 'CREATE INDEX IF NOT EXISTS idx_verified_numbers_campaign_status ON verified_numbers(campaign_id, status)',
     },
     {
       sql: 'CREATE INDEX IF NOT EXISTS idx_verified_numbers_created ON verified_numbers(created_at DESC)',
@@ -229,10 +237,17 @@ export async function initializeSchema(db: AppDatabase): Promise<void> {
       )`,
     },
     {
+      sql: 'CREATE INDEX IF NOT EXISTS idx_export_jobs_created ON export_jobs(created_at DESC)',
+    },
+    {
+      sql: 'CREATE INDEX IF NOT EXISTS idx_export_jobs_expires ON export_jobs(expires_at)',
+    },
+    {
       sql: `CREATE TABLE IF NOT EXISTS export_artifacts (
         export_id TEXT PRIMARY KEY,
         content_base64 TEXT NOT NULL,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (export_id) REFERENCES export_jobs(id) ON DELETE CASCADE
       )`,
     },
     {
@@ -255,6 +270,9 @@ export async function initializeSchema(db: AppDatabase): Promise<void> {
         created_at TEXT NOT NULL,
         expires_at TEXT NOT NULL
       )`,
+    },
+    {
+      sql: 'CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires ON admin_sessions(expires_at)',
     },
     {
       sql: 'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING',

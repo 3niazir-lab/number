@@ -7,9 +7,6 @@
     "nodejs_compat",
     "global_fetch_strictly_public"
   ],
-  "build": {
-    "command": "test -f .open-next/worker.js || npx opennextjs-cloudflare build"
-  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -20,14 +17,12 @@
       "service": "number"
     }
   ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "telegram_optin_db",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ],
   "keep_vars": true
-  // پس از ساخت دیتابیس D1 با دستور wrangler d1 create telegram_optin_db، بخش زیر را از حالت کامنت خارج و database_id را جایگزین کنید:
-  // "d1_databases": [
-  //   {
-  //     "binding": "DB",
-  //     "database_name": "telegram_optin_db",
-  //     "database_id": "YOUR_D1_DATABASE_ID",
-  //     "migrations_dir": "cloudflare/migrations"
-  //   }
-  // ]
 }

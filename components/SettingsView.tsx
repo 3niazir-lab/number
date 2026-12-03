@@ -283,7 +283,7 @@ export default function SettingsView({
         </div>
 
         <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-          پیکربندی کامل کلودفلر برای برنامه Next.js در <span className="font-mono">wrangler.jsonc</span> ریشه (با نام Worker برابر <span className="font-mono">number</span>) و همچنین اسکریپت ساخت جداول D1 در <span className="font-mono">cloudflare/migrations/0001_initial.sql</span> آماده شده است. اگر نام Worker شما در کلودفلر چیز دیگری است، مقدار <span className="font-mono">name</span> و <span className="font-mono">service</span> در <span className="font-mono">wrangler.jsonc</span> را مطابق آن تنظیم کنید.
+          پیکربندی کلودفلر در <span className="font-mono">wrangler.jsonc</span> با اتصال دیتابیس <span className="font-mono">DB</span> (Cloudflare D1) و اسکریپت جداول در <span className="font-mono">cloudflare/migrations/0001_initial.sql</span> آماده شده است. تنها نیاز به دیتابیس Cloudflare D1 است.
         </p>
 
         <pre
@@ -291,12 +291,11 @@ export default function SettingsView({
           className="text-xs font-mono bg-slate-900 dark:bg-slate-950 border border-slate-800 text-slate-100 p-4 rounded-lg overflow-x-auto leading-relaxed"
         >
 {`npx wrangler d1 create telegram_optin_db
-# مقدار database_id را در wrangler.jsonc قرار دهید، سپس:
-npx wrangler d1 migrations apply telegram_optin_db --remote --config cloudflare/wrangler.jsonc
+npx wrangler d1 migrations apply telegram_optin_db --remote
 npx wrangler secret put TELEGRAM_BOT_TOKEN
 npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put ADMIN_PASSCODE
-npm run cf:deploy`}
+npm run build && npx wrangler deploy`}
         </pre>
       </section>
     </div>

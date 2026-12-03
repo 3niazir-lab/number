@@ -5,16 +5,19 @@ CREATE TABLE IF NOT EXISTS campaigns (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'collecting',
+  status TEXT NOT NULL DEFAULT 'collecting' CHECK (status IN ('draft', 'collecting', 'paused', 'completed', 'cancelled')),
   created_at TEXT NOT NULL,
   completed_at TEXT
 );
+
+CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status);
+CREATE INDEX IF NOT EXISTS idx_campaigns_created ON campaigns(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS verified_numbers (
   id TEXT PRIMARY KEY,
   phone_e164 TEXT NOT NULL UNIQUE,
   campaign_id TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'not_verified',
+  status TEXT NOT NULL DEFAULT 'not_verified' CHECK (status IN ('telegram_confirmed', 'not_verified')),
   consent_at TEXT,
   source TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -23,6 +26,7 @@ CREATE TABLE IF NOT EXISTS verified_numbers (
 
 CREATE INDEX IF NOT EXISTS idx_verified_numbers_campaign ON verified_numbers(campaign_id);
 CREATE INDEX IF NOT EXISTS idx_verified_numbers_status ON verified_numbers(status);
+CREATE INDEX IF NOT EXISTS idx_verified_numbers_campaign_status ON verified_numbers(campaign_id, status);
 CREATE INDEX IF NOT EXISTS idx_verified_numbers_created ON verified_numbers(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS webhook_updates (
@@ -43,10 +47,14 @@ CREATE TABLE IF NOT EXISTS export_jobs (
   FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE SET NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_export_jobs_created ON export_jobs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_export_jobs_expires ON export_jobs(expires_at);
+
 CREATE TABLE IF NOT EXISTS export_artifacts (
   export_id TEXT PRIMARY KEY,
   content_base64 TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (export_id) REFERENCES export_jobs(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS app_settings (
@@ -66,6 +74,8 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires ON admin_sessions(expires_at);
 
 INSERT INTO app_settings (key, value) VALUES ('retention_days', '90')
   ON CONFLICT(key) DO NOTHING;
