@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminRequest } from '@/lib/server/auth';
+import { getRuntimeEnvVar } from '@/lib/server/cf-env';
 import {
   deleteCampaign,
   getDb,
@@ -23,7 +24,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
@@ -39,18 +40,18 @@ export async function PATCH(
     return NextResponse.json({ error: 'وضعیت کمپین معتبر نیست.' }, { status: 400 });
   }
 
-  const db = getDb();
-  const updated = updateCampaignStatus(db, id, body.status);
+  const db = await getDb();
+  const updated = await updateCampaignStatus(db, id, body.status);
   if (!updated) {
     return NextResponse.json({ error: 'کمپین یافت نشد.' }, { status: 404 });
   }
 
   let notificationSent = false;
   if (body.status === 'completed') {
-    const settings = getSystemSettings(db);
-    const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+    const settings = await getSystemSettings(db);
+    const botToken = await getRuntimeEnvVar('TELEGRAM_BOT_TOKEN');
     if (settings.notify_on_complete && botToken && settings.admin_chat_id) {
-      const target = listCampaigns(db).find((c) => c.id === id);
+      const target = (await listCampaigns(db)).find((c) => c.id === id);
       try {
         const tgRes = await fetch(
           `https://api.telegram.org/bot${botToken}/sendMessage`,
@@ -65,7 +66,6 @@ export async function PATCH(
         );
         notificationSent = tgRes.ok;
       } catch {
-        // Non-blocking notification failure; never log token
         notificationSent = false;
       }
     }
@@ -78,13 +78,13 @@ export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
   const { id } = await context.params;
-  const db = getDb();
-  const deleted = deleteCampaign(db, id);
+  const db = await getDb();
+  const deleted = await deleteCampaign(db, id);
   if (!deleted) {
     return NextResponse.json({ error: 'کمپین یافت نشد.' }, { status: 404 });
   }

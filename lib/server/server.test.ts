@@ -18,11 +18,11 @@ import {
 } from './auth';
 import { extractPhoneColumnFromFile, generateConfirmedXlsxBuffer } from './excel';
 
-test('DB deduplicates imported numbers as not_verified and upgrades on opt-in', () => {
-  const db = createIsolatedTestDb();
-  const campaign = createCampaign(db, 'تست کمپین اول', 'TEST_01');
+test('DB deduplicates imported numbers as not_verified and upgrades on opt-in', async () => {
+  const db = await createIsolatedTestDb();
+  const campaign = await createCampaign(db, 'تست کمپین اول', 'TEST_01');
 
-  const importRes = importNotVerifiedBatch(db, {
+  const importRes = await importNotVerifiedBatch(db, {
     campaignId: campaign.id,
     phonesE164: ['+989121112233', '+989351112233'],
     source: 'excel_import',
@@ -30,7 +30,7 @@ test('DB deduplicates imported numbers as not_verified and upgrades on opt-in', 
   assert.equal(importRes.insertedCount, 2);
 
   // Re-importing same number is idempotent
-  const duplicateRes = importNotVerifiedBatch(db, {
+  const duplicateRes = await importNotVerifiedBatch(db, {
     campaignId: campaign.id,
     phonesE164: ['+989121112233'],
     source: 'excel_import',
@@ -39,10 +39,10 @@ test('DB deduplicates imported numbers as not_verified and upgrades on opt-in', 
   assert.equal(duplicateRes.alreadyExistsCount, 1);
 
   // Before opt-in, exportable confirmed numbers must be 0
-  assert.equal(getConfirmedNumbersForExport(db, campaign.id).length, 0);
+  assert.equal((await getConfirmedNumbersForExport(db, campaign.id)).length, 0);
 
   // User shares own contact via Telegram bot -> upgrades to telegram_confirmed
-  const optRes = recordTelegramOptIn(db, {
+  const optRes = await recordTelegramOptIn(db, {
     updateId: 50001,
     phoneE164: '+989121112233',
     campaignCode: 'TEST_01',
@@ -50,47 +50,47 @@ test('DB deduplicates imported numbers as not_verified and upgrades on opt-in', 
   assert.equal(optRes.status, 'upgraded');
 
   // Same Telegram update_id is idempotent
-  const replayRes = recordTelegramOptIn(db, {
+  const replayRes = await recordTelegramOptIn(db, {
     updateId: 50001,
     phoneE164: '+989121112233',
     campaignCode: 'TEST_01',
   });
   assert.equal(replayRes.status, 'duplicate_update');
 
-  const confirmed = getConfirmedNumbersForExport(db, campaign.id);
+  const confirmed = await getConfirmedNumbersForExport(db, campaign.id);
   assert.equal(confirmed.length, 1);
   assert.equal(confirmed[0].phone_e164, '+989121112233');
 
-  const all = listVerifiedNumbers(db, { campaignId: campaign.id });
+  const all = await listVerifiedNumbers(db, { campaignId: campaign.id });
   assert.equal(all.total, 2);
 
   // Deleting campaign cascades records
-  assert.equal(deleteCampaign(db, campaign.id), true);
-  assert.equal(listCampaigns(db).length, 0);
+  assert.equal(await deleteCampaign(db, campaign.id), true);
+  assert.equal((await listCampaigns(db)).length, 0);
 });
 
-test('Admin passcode claim locks after first registration and issues valid session token', () => {
-  const db = createIsolatedTestDb();
+test('Admin passcode claim locks after first registration and issues valid session token', async () => {
+  const db = await createIsolatedTestDb();
   const prevEnv = process.env.ADMIN_PASSCODE;
   delete process.env.ADMIN_PASSCODE;
 
   try {
-    const claim = claimInitialAdminPasscode('MySecretPass99', db);
+    const claim = await claimInitialAdminPasscode('MySecretPass99', db);
     assert.equal(claim.ok, true);
     if (claim.ok) {
-      assert.equal(verifySessionToken(claim.token, db), true);
+      assert.equal(await verifySessionToken(claim.token, db), true);
     }
 
     // Second claim must fail with 409
-    const second = claimInitialAdminPasscode('AnotherPass123', db);
+    const second = await claimInitialAdminPasscode('AnotherPass123', db);
     assert.equal(second.ok, false);
 
     // Wrong password fails
-    const badLogin = verifyAdminPasscode('WrongPass', db);
+    const badLogin = await verifyAdminPasscode('WrongPass', db);
     assert.equal(badLogin.ok, false);
 
     // Correct password succeeds
-    const goodLogin = verifyAdminPasscode('MySecretPass99', db);
+    const goodLogin = await verifyAdminPasscode('MySecretPass99', db);
     assert.equal(goodLogin.ok, true);
   } finally {
     if (prevEnv !== undefined) {

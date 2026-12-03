@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import type { NextRequest } from 'next/server';
-import { getDb } from './db';
+import { getDb, type AppDatabase } from './db';
+import { getRuntimeEnvVar } from './cf-env';
 import { parseBearerToken, validatePasscodeStrength } from '@/lib/domain/auth';
 
 export type AuthMode = 'claim_required' | 'login_required';
@@ -17,21 +17,22 @@ function timingSafeCompare(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-export function getAuthMode(db: DatabaseSync = getDb()): AuthMode {
-  if (process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length > 0) {
+export async function getAuthMode(dbArg?: AppDatabase): Promise<AuthMode> {
+  const envPasscode = await getRuntimeEnvVar('ADMIN_PASSCODE');
+  if (envPasscode && envPasscode.length > 0) {
     return 'login_required';
   }
-  const existing = db
-    .prepare('SELECT id FROM admin_auth WHERE id = 1')
-    .get();
+  const db = dbArg ?? (await getDb());
+  const existing = await db.get('SELECT id FROM admin_auth WHERE id = 1');
   return existing ? 'login_required' : 'claim_required';
 }
 
-export function claimInitialAdminPasscode(
+export async function claimInitialAdminPasscode(
   passcode: string,
-  db: DatabaseSync = getDb()
-): { ok: true; token: string } | { ok: false; status: number; error: string } {
-  if (process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length > 0) {
+  dbArg?: AppDatabase
+): Promise<{ ok: true; token: string } | { ok: false; status: number; error: string }> {
+  const envPasscode = await getRuntimeEnvVar('ADMIN_PASSCODE');
+  if (envPasscode && envPasscode.length > 0) {
     return {
       ok: false,
       status: 409,
@@ -44,17 +45,19 @@ export function claimInitialAdminPasscode(
     return { ok: false, status: 400, error: strength.error! };
   }
 
+  const db = dbArg ?? (await getDb());
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(passcode, salt, 64).toString('hex');
   const now = new Date().toISOString();
 
-  const res = db
-    .prepare(
-      `INSERT INTO admin_auth (id, password_hash, salt, updated_at)
-       VALUES (1, ?, ?, ?)
-       ON CONFLICT(id) DO NOTHING`
-    )
-    .run(hash, salt, now);
+  const res = await db.run(
+    `INSERT INTO admin_auth (id, password_hash, salt, updated_at)
+     VALUES (1, ?, ?, ?)
+     ON CONFLICT(id) DO NOTHING`,
+    hash,
+    salt,
+    now
+  );
 
   if (res.changes === 0) {
     return {
@@ -64,29 +67,30 @@ export function claimInitialAdminPasscode(
     };
   }
 
-  const token = issueAdminSession(db);
+  const token = await issueAdminSession(db);
   return { ok: true, token };
 }
 
-export function verifyAdminPasscode(
+export async function verifyAdminPasscode(
   passcode: string,
-  db: DatabaseSync = getDb()
-): { ok: true; token: string } | { ok: false; status: number; error: string } {
+  dbArg?: AppDatabase
+): Promise<{ ok: true; token: string } | { ok: false; status: number; error: string }> {
   if (!passcode || typeof passcode !== 'string') {
     return { ok: false, status: 400, error: 'رمز عبور وارد نشده است.' };
   }
 
-  const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+  const db = dbArg ?? (await getDb());
+  const envPasscode = await getRuntimeEnvVar('ADMIN_PASSCODE');
   if (envPasscode && envPasscode.length > 0) {
     if (!timingSafeCompare(passcode, envPasscode)) {
       return { ok: false, status: 401, error: 'رمز عبور نامعتبر است.' };
     }
-    return { ok: true, token: issueAdminSession(db) };
+    return { ok: true, token: await issueAdminSession(db) };
   }
 
-  const row = db
-    .prepare('SELECT password_hash, salt FROM admin_auth WHERE id = 1')
-    .get() as { password_hash: string; salt: string } | undefined;
+  const row = await db.get<{ password_hash: string; salt: string }>(
+    'SELECT password_hash, salt FROM admin_auth WHERE id = 1'
+  );
 
   if (!row) {
     return {
@@ -101,49 +105,57 @@ export function verifyAdminPasscode(
     return { ok: false, status: 401, error: 'رمز عبور نامعتبر است.' };
   }
 
-  return { ok: true, token: issueAdminSession(db) };
+  return { ok: true, token: await issueAdminSession(db) };
 }
 
-export function issueAdminSession(db: DatabaseSync = getDb()): string {
+export async function issueAdminSession(dbArg?: AppDatabase): Promise<string> {
+  const db = dbArg ?? (await getDb());
   const token = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(token);
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 24 * 3600_000).toISOString();
 
-  db.prepare('DELETE FROM admin_sessions WHERE expires_at < ?').run(
+  await db.run(
+    'DELETE FROM admin_sessions WHERE expires_at < ?',
     now.toISOString()
   );
-  db.prepare(
-    'INSERT INTO admin_sessions (token_hash, created_at, expires_at) VALUES (?, ?, ?)'
-  ).run(tokenHash, now.toISOString(), expiresAt);
+  await db.run(
+    'INSERT INTO admin_sessions (token_hash, created_at, expires_at) VALUES (?, ?, ?)',
+    tokenHash,
+    now.toISOString(),
+    expiresAt
+  );
 
   return token;
 }
 
-export function verifySessionToken(
+export async function verifySessionToken(
   token: string | null,
-  db: DatabaseSync = getDb()
-): boolean {
+  dbArg?: AppDatabase
+): Promise<boolean> {
   if (!token) return false;
+  const db = dbArg ?? (await getDb());
   const tokenHash = hashToken(token);
-  const row = db
-    .prepare('SELECT expires_at FROM admin_sessions WHERE token_hash = ?')
-    .get(tokenHash) as { expires_at: string } | undefined;
+  const row = await db.get<{ expires_at: string }>(
+    'SELECT expires_at FROM admin_sessions WHERE token_hash = ?',
+    tokenHash
+  );
 
   if (!row) return false;
   return new Date(row.expires_at).getTime() > Date.now();
 }
 
-export function revokeSessionToken(
+export async function revokeSessionToken(
   token: string | null,
-  db: DatabaseSync = getDb()
-): void {
+  dbArg?: AppDatabase
+): Promise<void> {
   if (!token) return;
+  const db = dbArg ?? (await getDb());
   const tokenHash = hashToken(token);
-  db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(tokenHash);
+  await db.run('DELETE FROM admin_sessions WHERE token_hash = ?', tokenHash);
 }
 
-export function requireAdminRequest(req: NextRequest): boolean {
+export async function requireAdminRequest(req: NextRequest): Promise<boolean> {
   const token = parseBearerToken(req.headers.get('authorization'));
   return verifySessionToken(token);
 }

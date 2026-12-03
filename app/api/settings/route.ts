@@ -10,15 +10,15 @@ import {
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
-  const db = getDb();
-  return NextResponse.json({ settings: getSystemSettings(db) });
+  const db = await getDb();
+  return NextResponse.json({ settings: await getSystemSettings(db) });
 }
 
 export async function PATCH(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
@@ -35,13 +35,13 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'درخواست نامعتبر است.' }, { status: 400 });
   }
 
-  const db = getDb();
-  const settings = updateSystemSettings(db, body);
+  const db = await getDb();
+  const settings = await updateSystemSettings(db, body);
   return NextResponse.json({ settings });
 }
 
 export async function POST(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
@@ -53,9 +53,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (body.action === 'purge_expired') {
-    const db = getDb();
-    const settings = getSystemSettings(db);
-    const result = purgeExpiredRetentionRecords(db, settings.retention_days);
+    const db = await getDb();
+    const settings = await getSystemSettings(db);
+    const result = await purgeExpiredRetentionRecords(db, settings.retention_days);
     return NextResponse.json({ ok: true, ...result });
   }
 

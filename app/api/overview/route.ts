@@ -13,15 +13,17 @@ import { estimateQueueProcessing } from '@/lib/domain/exports';
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
-  const db = getDb();
-  const campaigns = listCampaigns(db);
-  const recent = listVerifiedNumbers(db, { limit: 8, offset: 0 });
-  const exportsList = listExportJobs(db);
-  const settings = getSystemSettings(db);
+  const db = await getDb();
+  const [campaigns, recent, exportsList, settings] = await Promise.all([
+    listCampaigns(db),
+    listVerifiedNumbers(db, { limit: 8, offset: 0 }),
+    listExportJobs(db),
+    getSystemSettings(db),
+  ]);
 
   let confirmedTotal = 0;
   let notVerifiedTotal = 0;

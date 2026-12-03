@@ -8,13 +8,13 @@ export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
   const { id } = await context.params;
-  const db = getDb();
-  const ok = deleteVerifiedNumber(db, id);
+  const db = await getDb();
+  const ok = await deleteVerifiedNumber(db, id);
   if (!ok) {
     return NextResponse.json({ error: 'رکورد مورد نظر یافت نشد.' }, { status: 404 });
   }

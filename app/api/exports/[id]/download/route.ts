@@ -1,9 +1,8 @@
-import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminRequest } from '@/lib/server/auth';
 import { getDb, getExportJobForDownload } from '@/lib/server/db';
-import { resolveSafeExportFilePath } from '@/lib/server/excel';
+import { readSavedExportArtifact } from '@/lib/server/excel';
 
 export const runtime = 'nodejs';
 
@@ -18,15 +17,15 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
   const { id } = await context.params;
   const token = req.nextUrl.searchParams.get('token') ?? '';
 
-  const db = getDb();
-  const job = getExportJobForDownload(db, id);
+  const db = await getDb();
+  const job = await getExportJobForDownload(db, id);
   if (!job || !job.r2_object_key) {
     return NextResponse.json({ error: 'فایل خروجی یافت نشد.' }, { status: 404 });
   }
@@ -39,18 +38,15 @@ export async function GET(
     return NextResponse.json({ error: 'اعتبار لینک دانلود منقضی شده است.' }, { status: 410 });
   }
 
-  let filePath: string;
-  try {
-    filePath = resolveSafeExportFilePath(job.r2_object_key);
-  } catch {
-    return NextResponse.json({ error: 'مسیر فایل نامعتبر است.' }, { status: 400 });
-  }
-
-  if (!fs.existsSync(filePath)) {
+  const fileBytes = await readSavedExportArtifact({
+    db,
+    exportId: job.id,
+    fileKey: job.r2_object_key,
+  });
+  if (!fileBytes) {
     return NextResponse.json({ error: 'فایل خروجی در سرور موجود نیست.' }, { status: 404 });
   }
 
-  const fileBytes = fs.readFileSync(filePath);
   const ext =
     job.format === 'xlsx' ? 'xlsx' : job.format === 'txt' ? 'txt' : 'csv';
   const contentType =
@@ -60,7 +56,7 @@ export async function GET(
       ? 'text/plain; charset=utf-8'
       : 'text/csv; charset=utf-8';
 
-  return new NextResponse(fileBytes, {
+  return new NextResponse(new Uint8Array(fileBytes), {
     headers: {
       'Content-Type': contentType,
       'Content-Disposition': `attachment; filename="telegram-${job.format}-${job.id.slice(0, 8)}.${ext}"`,

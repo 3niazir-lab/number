@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
  * without requiring a live public Telegram Bot webhook.
  */
 export async function POST(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
@@ -56,8 +56,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, reason: validation.reason, error: reasonFa }, { status: 400 });
   }
 
-  const db = getDb();
-  const res = recordTelegramOptIn(db, {
+  const db = await getDb();
+  const res = await recordTelegramOptIn(db, {
     updateId: validation.updateId,
     phoneE164: validation.phoneE164,
     campaignCode: validation.campaignCode,

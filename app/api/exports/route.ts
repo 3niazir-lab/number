@@ -17,13 +17,15 @@ export const runtime = 'nodejs';
 const ALLOWED_FORMATS: ExportFormat[] = ['xlsx', 'csv', 'txt', 'csv_report'];
 
 export async function GET(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
-  const db = getDb();
-  const exportsList = listExportJobs(db);
-  const confirmed = getConfirmedNumbersForExport(db, 'all');
+  const db = await getDb();
+  const [exportsList, confirmed] = await Promise.all([
+    listExportJobs(db),
+    getConfirmedNumbersForExport(db, 'all'),
+  ]);
   const estimate = estimateQueueProcessing(0, confirmed.length);
 
   return NextResponse.json({
@@ -34,7 +36,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
@@ -53,9 +55,11 @@ export async function POST(req: NextRequest) {
   const campaignId =
     body.campaignId && body.campaignId !== 'all' ? body.campaignId : null;
 
-  const db = getDb();
-  const campaigns = listCampaigns(db);
-  const confirmedRecords = getConfirmedNumbersForExport(db, campaignId);
+  const db = await getDb();
+  const [campaigns, confirmedRecords] = await Promise.all([
+    listCampaigns(db),
+    getConfirmedNumbersForExport(db, campaignId),
+  ]);
 
   if (format !== 'csv_report' && confirmedRecords.length === 0) {
     return NextResponse.json(
@@ -72,6 +76,7 @@ export async function POST(req: NextRequest) {
   const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
 
   const artifact = await buildAndSaveExportArtifact({
+    db,
     exportId,
     format,
     confirmedRecords,
@@ -80,7 +85,7 @@ export async function POST(req: NextRequest) {
       : campaigns,
   });
 
-  const job = createExportJobRecord(db, {
+  const job = await createExportJobRecord(db, {
     id: exportId,
     campaignId,
     format,

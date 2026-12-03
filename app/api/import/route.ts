@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export async function GET(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
@@ -86,8 +86,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const db = getDb();
-  const campaigns = listCampaigns(db);
+  const db = await getDb();
+  const campaigns = await listCampaigns(db);
   const targetCampaign = campaigns.find((c) => c.id === campaignId);
   if (!targetCampaign) {
     return NextResponse.json(
@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
     const dedup = deduplicatePhoneNumbers(rawPhones);
     const source = lowerName.endsWith('.xlsx') ? 'excel_import' : 'csv_import';
 
-    const dbResult = importNotVerifiedBatch(db, {
+    const dbResult = await importNotVerifiedBatch(db, {
       campaignId: targetCampaign.id,
       phonesE164: dedup.validUnique,
       source,

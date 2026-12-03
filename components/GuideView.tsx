@@ -34,7 +34,7 @@ export default function GuideView({ settings }: GuideViewProps) {
     'tg_sec_click_generate_above_for_new_key'
   );
   const [workerDomain, setWorkerDomain] = useState(
-    'https://telegram-optin-number-manager.YOUR_SUBDOMAIN.workers.dev'
+    'https://number.YOUR_SUBDOMAIN.workers.dev'
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
 

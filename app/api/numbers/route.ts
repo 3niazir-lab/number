@@ -7,7 +7,7 @@ import type { PhoneVerificationStatus } from '@/lib/domain/types';
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
@@ -24,8 +24,8 @@ export async function GET(req: NextRequest) {
       ? statusParam
       : 'all';
 
-  const db = getDb();
-  const result = listVerifiedNumbers(db, {
+  const db = await getDb();
+  const result = await listVerifiedNumbers(db, {
     search,
     status,
     campaignId,

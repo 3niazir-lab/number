@@ -5,17 +5,17 @@ import { createCampaign, getDb, listCampaigns } from '@/lib/server/db';
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
-  const db = getDb();
-  const campaigns = listCampaigns(db);
+  const db = await getDb();
+  const campaigns = await listCampaigns(db);
   return NextResponse.json({ campaigns });
 }
 
 export async function POST(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
@@ -35,8 +35,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const db = getDb();
-    const campaign = createCampaign(db, name, body.code);
+    const db = await getDb();
+    const campaign = await createCampaign(db, name, body.code);
     return NextResponse.json({ campaign }, { status: 201 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : '';

@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
+import { getRuntimeCloudflareEnv } from './cf-env';
+import {
+  loadExportArtifactBlob,
+  saveExportArtifactBlob,
+  type AppDatabase,
+} from './db';
 import {
   buildXlsxRows,
   formatCampaignReportCsv,
@@ -55,7 +61,6 @@ export async function generateConfirmedXlsxBuffer(
     sheet.addRow(r);
   }
 
-  // Format header row cleanly
   sheet.getRow(1).font = { bold: true };
 
   const arrayBuffer = await workbook.xlsx.writeBuffer();
@@ -63,9 +68,11 @@ export async function generateConfirmedXlsxBuffer(
 }
 
 /**
- * Generates and stores export file payload safely inside ./data/exports/.
+ * Generates and stores export file payload across R2 (Cloudflare), D1/SQLite fallback,
+ * or local filesystem (Node.js).
  */
 export async function buildAndSaveExportArtifact(params: {
+  db: AppDatabase;
   exportId: string;
   format: ExportFormat;
   confirmedRecords: Array<{ phone_e164: string; status: PhoneVerificationStatus }>;
@@ -108,10 +115,53 @@ export async function buildAndSaveExportArtifact(params: {
   }
 
   const fileKey = `export_${params.exportId}.${extension}`;
-  const fullPath = resolveSafeExportFilePath(fileKey);
-  fs.writeFileSync(fullPath, buffer);
+  const cfEnv = await getRuntimeCloudflareEnv();
+
+  if (cfEnv.EXPORTS_BUCKET) {
+    await cfEnv.EXPORTS_BUCKET.put(fileKey, new Uint8Array(buffer));
+    return { fileKey, recordCount, contentType, extension };
+  }
+
+  if (params.db.kind === 'd1') {
+    await saveExportArtifactBlob(params.db, params.exportId, buffer);
+    return { fileKey, recordCount, contentType, extension };
+  }
+
+  try {
+    const fullPath = resolveSafeExportFilePath(fileKey);
+    fs.writeFileSync(fullPath, buffer);
+  } catch {
+    await saveExportArtifactBlob(params.db, params.exportId, buffer);
+  }
 
   return { fileKey, recordCount, contentType, extension };
+}
+
+export async function readSavedExportArtifact(params: {
+  db: AppDatabase;
+  exportId: string;
+  fileKey: string;
+}): Promise<Buffer | null> {
+  const cfEnv = await getRuntimeCloudflareEnv();
+  if (cfEnv.EXPORTS_BUCKET) {
+    const obj = await cfEnv.EXPORTS_BUCKET.get(params.fileKey);
+    if (obj) {
+      return Buffer.from(await obj.arrayBuffer());
+    }
+  }
+
+  if (params.db.kind === 'sqlite') {
+    try {
+      const filePath = resolveSafeExportFilePath(params.fileKey);
+      if (fs.existsSync(filePath)) {
+        return fs.readFileSync(filePath);
+      }
+    } catch {
+      // fall through to DB blob fallback
+    }
+  }
+
+  return loadExportArtifactBlob(params.db, params.exportId);
 }
 
 /**
@@ -127,7 +177,6 @@ export async function extractPhoneColumnFromFile(
     const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
     if (lines.length === 0) return [];
 
-    // Detect delimiter (comma or semicolon)
     const firstCells = parseCsvLine(lines[0]);
     const phoneColIdx = detectPhoneColumnIndex(firstCells);
     const startIdx = isLikelyHeaderRow(firstCells) ? 1 : 0;
@@ -143,7 +192,6 @@ export async function extractPhoneColumnFromFile(
     return extracted;
   }
 
-  // Parse .xlsx via ExcelJS
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(fileBuffer as unknown as ArrayBuffer);
   const sheet = workbook.worksheets[0];
@@ -168,7 +216,7 @@ export async function extractPhoneColumnFromFile(
     if (!checkedFirstRow && rowNumber === 1) {
       checkedFirstRow = true;
       const idx = detectPhoneColumnIndex(cells);
-      phoneColIdx = idx + 1; // 1-based index
+      phoneColIdx = idx + 1;
       if (isLikelyHeaderRow(cells)) {
         return;
       }
@@ -187,14 +235,27 @@ function formatExcelCellValue(val: unknown): string {
   if (val === null || val === undefined) return '';
   if (typeof val === 'string') return val;
   if (typeof val === 'number') return String(val);
-  if (typeof val === 'object' && 'text' in val && typeof (val as { text?: unknown }).text === 'string') {
+  if (
+    typeof val === 'object' &&
+    'text' in val &&
+    typeof (val as { text?: unknown }).text === 'string'
+  ) {
     return (val as { text: string }).text;
   }
   return String(val);
 }
 
 function detectPhoneColumnIndex(cells: string[]): number {
-  const keywords = ['phone', 'mobile', 'tel', 'e164', 'number', 'شماره', 'موبایل', 'تلفن'];
+  const keywords = [
+    'phone',
+    'mobile',
+    'tel',
+    'e164',
+    'number',
+    'شماره',
+    'موبایل',
+    'تلفن',
+  ];
   for (let i = 0; i < cells.length; i += 1) {
     const c = cells[i].toLowerCase().trim();
     if (keywords.some((kw) => c.includes(kw))) {

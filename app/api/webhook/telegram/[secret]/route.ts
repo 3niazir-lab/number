@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getRuntimeEnvVar } from '@/lib/server/cf-env';
 import {
   getDb,
   getSystemSettings,
@@ -18,14 +19,14 @@ export async function POST(
   context: { params: Promise<{ secret: string }> }
 ) {
   const { secret } = await context.params;
-  const db = getDb();
-  const settings = getSystemSettings(db);
+  const db = await getDb();
+  const settings = await getSystemSettings(db);
 
   if (!secret || secret !== settings.webhook_secret_path) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
   }
 
-  const expectedToken = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ?? '';
+  const expectedToken = (await getRuntimeEnvVar('TELEGRAM_WEBHOOK_SECRET')) ?? '';
   if (expectedToken.length > 0) {
     const headerVal = req.headers.get('x-telegram-bot-api-secret-token');
     if (!verifyWebhookSecretHeader(headerVal, expectedToken)) {
@@ -40,7 +41,7 @@ export async function POST(
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const botToken = await getRuntimeEnvVar('TELEGRAM_BOT_TOKEN');
 
   if (update.message?.text?.startsWith('/start') && update.message.chat?.id) {
     const code = extractStartCampaignCode(update.message.text);
@@ -73,7 +74,7 @@ export async function POST(
     });
   }
 
-  const result = recordTelegramOptIn(db, {
+  const result = await recordTelegramOptIn(db, {
     updateId: validation.updateId,
     phoneE164: validation.phoneE164,
     campaignCode: validation.campaignCode,

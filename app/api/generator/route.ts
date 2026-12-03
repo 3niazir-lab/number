@@ -10,7 +10,7 @@ import {
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
-  if (!requireAdminRequest(req)) {
+  if (!(await requireAdminRequest(req))) {
     return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
   }
 
@@ -38,14 +38,14 @@ export async function POST(req: NextRequest) {
 
   if (body.action === 'import_campaign') {
     const campaignId = (body.campaignId ?? '').trim();
-    const db = getDb();
-    const campaigns = listCampaigns(db);
+    const db = await getDb();
+    const campaigns = await listCampaigns(db);
     const target = campaigns.find((c) => c.id === campaignId);
     if (!target) {
       return NextResponse.json({ error: 'کمپین انتخاب‌شده یافت نشد.' }, { status: 404 });
     }
 
-    const res = importNotVerifiedBatch(db, {
+    const res = await importNotVerifiedBatch(db, {
       campaignId: target.id,
       phonesE164: generated.e164List,
       source: 'range_generator',
