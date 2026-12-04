@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
   },
   typescript: {
     ignoreBuildErrors: false,
+    tsconfigPath: isCfStaticExport ? 'tsconfig.cf.json' : 'tsconfig.json',
   },
   serverExternalPackages: ['node:sqlite'],
   images: isCfStaticExport

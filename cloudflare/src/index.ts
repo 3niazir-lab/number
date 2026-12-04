@@ -1,3 +1,4 @@
+/// <reference path="./cloudflare-types.d.ts" />
 import {
   buildCampaignReportCsv,
   buildCsvExport,

@@ -1,3 +1,4 @@
+/// <reference path="./cloudflare-types.d.ts" />
 import { maskPhoneE164, normalizeToE164 } from '../../lib/phone';
 
 export type CampaignStatus = 'draft' | 'collecting' | 'completed' | 'cancelled';
