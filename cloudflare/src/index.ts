@@ -119,8 +119,16 @@ const worker = {
       return jsonResponse({ ok: true, service: 'telegram-optin-d1-worker' });
     }
 
-    await ensureD1Seeded(env.DB);
-    const signingSecret = await getOrCreateSigningSecret(env.DB, env.SESSION_SECRET);
+    if (!env.DB) {
+      return jsonResponse(
+        { error: 'دیتابیس کلودفلر D1 (با نام اتصال DB) به این Worker متصل نشده است.' },
+        503
+      );
+    }
+
+    try {
+      await ensureD1Seeded(env.DB);
+      const signingSecret = await getOrCreateSigningSecret(env.DB, env.SESSION_SECRET);
 
     // 1. Official Telegram Bot API Webhook
     if (path.startsWith('/api/webhook/telegram/') && request.method === 'POST') {
@@ -807,10 +815,16 @@ const worker = {
     }
 
     return jsonResponse({ error: 'مسیر درخواست یافت نشد.' }, 404);
+    } catch (err) {
+      console.error('Worker API error:', err);
+      return jsonResponse({ error: 'خطای داخلی سرور کلودفلر D1 رخ داد.' }, 500);
+    }
   },
 
   // Cron Trigger: clean up expired export links and retention-aged D1 records
   async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
+    if (!env.DB) return;
+    await ensureD1Seeded(env.DB);
     const retentionDays =
       Number.parseInt((await getSetting(env.DB, 'retention_days')) || '90', 10) || 90;
     await runRetentionCleanup(env.DB, retentionDays);

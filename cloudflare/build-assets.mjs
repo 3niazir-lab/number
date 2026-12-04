@@ -22,11 +22,25 @@ function cleanupTemp() {
   }
 }
 
-// Recover if a previous run left backup behind
-if (fs.existsSync(backupApiDir) && !fs.existsSync(appApiDir)) {
-  fs.renameSync(backupApiDir, appApiDir);
+function restoreApiDir() {
+  if (fs.existsSync(backupApiDir) && !fs.existsSync(appApiDir)) {
+    fs.renameSync(backupApiDir, appApiDir);
+  }
 }
 
+process.on('SIGINT', () => {
+  restoreApiDir();
+  cleanupTemp();
+  process.exit(130);
+});
+process.on('SIGTERM', () => {
+  restoreApiDir();
+  cleanupTemp();
+  process.exit(143);
+});
+
+// Recover if a previous run left backup behind
+restoreApiDir();
 cleanupTemp();
 
 const hadApiDir = fs.existsSync(appApiDir);
@@ -35,14 +49,14 @@ try {
     fs.renameSync(appApiDir, backupApiDir);
   }
 
-  const nextBin = path.join(rootDir, 'node_modules', 'next', 'dist', 'bin', 'next');
-  execSync(`"${process.execPath}" "${nextBin}" build`, {
+  execSync('npx next build', {
     cwd: rootDir,
-    stdio: 'inherit',
+    stdio: ['ignore', 'inherit', 'inherit'],
     env: {
       ...process.env,
       NODE_ENV: 'production',
       CF_STATIC_EXPORT: '1',
+      NEXT_TELEMETRY_DISABLED: '1',
     },
   });
 
@@ -60,8 +74,8 @@ try {
   fs.cpSync(exportSourceDir, targetPublicDir, { recursive: true });
   console.log('Cloudflare static frontend assets built into cloudflare/public');
 } finally {
-  if (hadApiDir && fs.existsSync(backupApiDir) && !fs.existsSync(appApiDir)) {
-    fs.renameSync(backupApiDir, appApiDir);
+  if (hadApiDir) {
+    restoreApiDir();
   }
   cleanupTemp();
 }

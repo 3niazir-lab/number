@@ -101,8 +101,71 @@ export async function getOrCreateSigningSecret(
   return hex;
 }
 
+async function ensureD1Schema(db: D1Database): Promise<void> {
+  await db.batch([
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS campaigns (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('draft', 'collecting', 'completed', 'cancelled')),
+        created_at TEXT NOT NULL,
+        completed_at TEXT
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS phone_records (
+        id TEXT PRIMARY KEY,
+        phone_e164 TEXT NOT NULL UNIQUE,
+        campaign_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('telegram_confirmed', 'not_verified')),
+        consent_at TEXT,
+        source TEXT NOT NULL CHECK (source IN ('telegram_contact_share', 'range_builder', 'excel_import')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
+      )
+    `),
+    db.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_phone_records_campaign_status ON phone_records (campaign_id, status)'
+    ),
+    db.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_phone_records_status_created ON phone_records (status, created_at DESC)'
+    ),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS webhook_updates (
+        update_id INTEGER PRIMARY KEY,
+        processed_at TEXT NOT NULL
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS export_jobs (
+        id TEXT PRIMARY KEY,
+        campaign_id TEXT,
+        format TEXT NOT NULL CHECK (format IN ('xlsx', 'csv', 'txt', 'report_csv')),
+        record_count INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('ready', 'expired')),
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `),
+  ]);
+}
+
 export async function ensureD1Seeded(db: D1Database): Promise<void> {
-  const seeded = await getSetting(db, 'demo_seeded');
+  let seeded: string | null = null;
+  try {
+    seeded = await getSetting(db, 'demo_seeded');
+  } catch {
+    await ensureD1Schema(db);
+    seeded = await getSetting(db, 'demo_seeded');
+  }
   if (seeded === '1') return;
 
   const existingCampaigns = await db
@@ -284,20 +347,35 @@ export async function insertPendingNumbersBatch(
   numbers: string[],
   source: 'range_builder' | 'excel_import'
 ): Promise<{ insertedCount: number; duplicateSkippedCount: number; totalSubmitted: number }> {
+  if (numbers.length === 0) {
+    return { insertedCount: 0, duplicateSkippedCount: 0, totalSubmitted: 0 };
+  }
+
   const now = new Date().toISOString();
-  const stmts = numbers.map((phone) =>
-    db
-      .prepare(`
-        INSERT INTO phone_records (id, phone_e164, campaign_id, status, consent_at, source, created_at)
-        VALUES (?, ?, ?, 'not_verified', NULL, ?, ?)
-        ON CONFLICT(phone_e164) DO NOTHING
-      `)
-      .bind(crypto.randomUUID(), phone, campaignId, source, now)
-  );
+  // 5 bound params per row -> 18 rows = 90 params (safely under SQLite/D1 100-param limit per statement)
+  const ROWS_PER_STMT = 18;
+  const STMTS_PER_BATCH = 25;
+
+  const stmts: D1PreparedStatement[] = [];
+  for (let i = 0; i < numbers.length; i += ROWS_PER_STMT) {
+    const slice = numbers.slice(i, i + ROWS_PER_STMT);
+    const placeholders = slice.map(() => "(?, ?, ?, 'not_verified', NULL, ?, ?)").join(', ');
+    const bindings: string[] = [];
+    for (const phone of slice) {
+      bindings.push(crypto.randomUUID(), phone, campaignId, source, now);
+    }
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO phone_records (id, phone_e164, campaign_id, status, consent_at, source, created_at) VALUES ${placeholders} ON CONFLICT(phone_e164) DO NOTHING`
+        )
+        .bind(...bindings)
+    );
+  }
 
   let insertedCount = 0;
-  for (let i = 0; i < stmts.length; i += 100) {
-    const chunk = stmts.slice(i, i + 100);
+  for (let i = 0; i < stmts.length; i += STMTS_PER_BATCH) {
+    const chunk = stmts.slice(i, i + STMTS_PER_BATCH);
     const results = await db.batch(chunk);
     for (const r of results) {
       insertedCount += r.meta.changes ?? 0;
