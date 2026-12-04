@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "clean": "next clean",
     "cf:build": "node cloudflare/build-assets.mjs",
-    "cf:deploy": "npx wrangler deploy --config cloudflare/wrangler.toml"
+    "cf:deploy": "npx wrangler deploy"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

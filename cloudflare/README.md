@@ -5,11 +5,10 @@
 ## ۱. ایجاد دیتابیس اختصاصی D1 و اجرای مایگریشن‌ها
 
 ```bash
-cd cloudflare
 npx wrangler d1 create optin-numbers-db
 ```
 
-مقدار `database_id` خروجی دستور بالا را در فایل `cloudflare/wrangler.toml` جایگزین کنید، سپس جداول و ایندکس‌ها را در D1 بسازید:
+مقدار `database_id` خروجی دستور بالا را در فایل `wrangler.toml` (در ریشه پروژه و در صورت نیاز `cloudflare/wrangler.toml`) جایگزین کنید، سپس جداول و ایندکس‌ها را در D1 بسازید:
 
 ```bash
 npx wrangler d1 migrations apply optin-numbers-db --remote
@@ -35,21 +34,20 @@ npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put TELEGRAM_ADMIN_CHAT_ID
 ```
 
-یا با ساخت فایل `.dev.vars` (بر اساس `.dev.vars.example`) و اجرای یکباره:
+یا با ساخت فایل `.dev.vars` (بر اساس `cloudflare/.dev.vars.example`) و اجرای یکباره:
 ```bash
 npx wrangler secret bulk .dev.vars
 ```
 
 ## ۳. استقرار کامل (فرانت‌اند + API + دیتابیس D1)
 
-از ریشه پروژه یا پوشه `cloudflare` دستور استقرار را اجرا کنید. فایل `wrangler.toml` به صورت خودکار ابتدا خروجی استاتیک رابط کاربری را در `cloudflare/public` می‌سازد و سپس کل برنامه را روی Worker مستقر می‌کند:
+از ریشه پروژه دستور استقرار زیر را اجرا کنید (یا مخزن گیت‌هاب را به بخش **Cloudflare Workers** متصل کنید تا از `wrangler.toml` ریشه استفاده شود؛ دقت کنید به جای بیلد پیش‌فرض `bun run build` در Pages، دستور بیلد `npm run cf:build` و دستور استقرار `npx wrangler deploy` باشد):
 
 ```bash
-cd cloudflare
 npx wrangler deploy
 ```
 
-(یا از ریشه پروژه: `npm run cf:deploy`)
+(یا: `npm run cf:deploy`)
 
 ## ۴. ثبت وب‌هوک ربات تلگرام
 

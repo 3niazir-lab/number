@@ -569,11 +569,10 @@ export function SettingsCloudflareSection({
               <span>۱. ایجاد دیتابیس D1 و مایگریشن</span>
             </div>
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              ایجاد دیتابیس اختصاصی D1، جایگذاری <span className="font-mono">database_id</span> در <span className="font-mono">wrangler.toml</span> و اجرای جداول:
+              ایجاد دیتابیس اختصاصی D1، جایگذاری <span className="font-mono">database_id</span> در <span className="font-mono">wrangler.toml</span> ریشه و اجرای جداول:
             </p>
             <pre dir="ltr" className="bg-slate-900 dark:bg-slate-950 border border-slate-800 text-slate-100 rounded p-2.5 overflow-x-auto font-mono text-[11px]">
-{`cd cloudflare
-npx wrangler d1 create optin-numbers-db
+{`npx wrangler d1 create optin-numbers-db
 npx wrangler d1 migrations apply optin-numbers-db --remote`}
             </pre>
           </div>
@@ -594,7 +593,7 @@ npx wrangler secret put TELEGRAM_ADMIN_CHAT_ID`}
           <div className="border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/40 rounded-lg p-4 space-y-2">
             <div className="font-semibold text-slate-900 dark:text-slate-100">۳. استقرار کامل پنل + API روی Worker</div>
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              با اجرای دستور زیر، رابط کاربری استاتیک به همراه API و دیتابیس D1 یکجا روی کلودفلر دپلوی می‌شوند:
+              به عنوان <strong>Cloudflare Worker</strong> (و نه Pages با <span className="font-mono">next build</span>) دپلوی کنید؛ کل پنل + API + D1 یکجا اجرا می‌شوند:
             </p>
             <pre dir="ltr" className="bg-slate-900 dark:bg-slate-950 border border-slate-800 text-slate-100 rounded p-2.5 overflow-x-auto font-mono text-[11px]">
 {`npx wrangler deploy`}

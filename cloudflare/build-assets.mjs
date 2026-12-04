@@ -35,7 +35,8 @@ try {
     fs.renameSync(appApiDir, backupApiDir);
   }
 
-  execSync('npx next build', {
+  const nextBin = path.join(rootDir, 'node_modules', 'next', 'dist', 'bin', 'next');
+  execSync(`"${process.execPath}" "${nextBin}" build`, {
     cwd: rootDir,
     stdio: 'inherit',
     env: {
