@@ -1,54 +1,62 @@
-# استقرار روی Cloudflare Workers + D1 + Queues + R2
+# استقرار کامل روی کلودفلر (فقط Cloudflare Workers + دیتابیس D1)
 
-این پروژه به‌صورت بومی برای استقرار کامل روی زیرساخت **Cloudflare** طراحی شده است و از دیتابیس اختصاصی **Cloudflare D1**، صف‌های **Cloudflare Queues** و فضای ذخیره‌سازی موقت **Cloudflare R2** استفاده می‌کند.
+این پوشه شامل پیکربندی کامل سمت سرور و اسکریپت ساخت فرانت‌اند استاتیک برای اجرای کامل سامانه **مدیریت شماره‌های تلگرام مبتنی بر رضایت** روی شبکه لبه کلودفلر است؛ **بدون نیاز به R2 یا Queues** و تنها با استفاده از **Cloudflare D1**.
 
-## پیش‌نیازها
-- حساب کاربری Cloudflare و نصب ابزار `wrangler` (`npm i -g wrangler`)
-- توکن ربات تلگرام از `@BotFather`
+## ۱. ایجاد دیتابیس اختصاصی D1 و اجرای مایگریشن‌ها
 
-## مراحل راه‌اندازی گام‌به‌گام در کلودفلر
-
-### ۱. ورود به حساب کلودفلر
-```bash
-wrangler login
-```
-
-### ۲. ساخت دیتابیس D1 و اجرای Migration
 ```bash
 cd cloudflare
-wrangler d1 create telegram_optin_db
-```
-مقدار `database_id` دریافتی را در فایل `cloudflare/wrangler.jsonc` جایگزین کنید، سپس جداول و ایندکس‌ها را ایجاد کنید:
-```bash
-wrangler d1 migrations apply telegram_optin_db --remote
+npx wrangler d1 create optin-numbers-db
 ```
 
-### ۳. ساخت صف (Cloudflare Queues) و باکت R2
+مقدار `database_id` خروجی دستور بالا را در فایل `cloudflare/wrangler.toml` جایگزین کنید، سپس جداول و ایندکس‌ها را در D1 بسازید:
+
 ```bash
-wrangler queues create telegram-optin-jobs
-wrangler r2 bucket create telegram-optin-exports
+npx wrangler d1 migrations apply optin-numbers-db --remote
 ```
 
-### ۴. ثبت متغیرهای محرمانه (Worker Secrets)
-هرگز توکن ربات را در کد یا گیت‌هاب قرار ندهید؛ فقط از Secrets استفاده کنید:
+## ۲. وارد کردن متغیرها و کلیدهای محرمانه در کلودفلر
+
+چهار متغیر زیر به طور کامل در Worker پشتیبانی می‌شوند:
+- `ADMIN_PASSCODE`
+- `TELEGRAM_BOT_TOKEN`
+- `TELEGRAM_WEBHOOK_SECRET`
+- `TELEGRAM_ADMIN_CHAT_ID`
+
+### روش اول: از طریق پنل وب کلودفلر (Cloudflare Dashboard)
+در داشبورد کلودفلر به مسیر زیر بروید و متغیرها را در بخش **Variables and Secrets** اضافه کنید:
+`Workers & Pages -> telegram-optin-manager-worker -> Settings -> Variables and Secrets -> + Add`
+
+### روش دوم: از طریق خط فرمان Wrangler
 ```bash
-wrangler secret put ADMIN_PASSCODE
-wrangler secret put TELEGRAM_BOT_TOKEN
-wrangler secret put TELEGRAM_WEBHOOK_SECRET
-wrangler secret put TELEGRAM_ADMIN_CHAT_ID
-wrangler secret put WEBHOOK_SECRET_PATH
+npx wrangler secret put ADMIN_PASSCODE
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+npx wrangler secret put TELEGRAM_ADMIN_CHAT_ID
 ```
 
-### ۵. استقرار Worker و تنظیم Webhook تلگرام
+یا با ساخت فایل `.dev.vars` (بر اساس `.dev.vars.example`) و اجرای یکباره:
 ```bash
-wrangler deploy
+npx wrangler secret bulk .dev.vars
 ```
-سپس آدرس وب‌هوک ربات را در تلگرام ثبت کنید:
+
+## ۳. استقرار کامل (فرانت‌اند + API + دیتابیس D1)
+
+از ریشه پروژه یا پوشه `cloudflare` دستور استقرار را اجرا کنید. فایل `wrangler.toml` به صورت خودکار ابتدا خروجی استاتیک رابط کاربری را در `cloudflare/public` می‌سازد و سپس کل برنامه را روی Worker مستقر می‌کند:
+
 ```bash
-curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
+cd cloudflare
+npx wrangler deploy
+```
+
+(یا از ریشه پروژه: `npm run cf:deploy`)
+
+## ۴. ثبت وب‌هوک ربات تلگرام
+
+پس از دپلوی، آدرس وب‌هوک ربات تلگرام را روی دامنه Worker خود تنظیم کنید:
+
+```bash
+curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
   -H "Content-Type: application/json" \
-  -d '{
-    "url": "https://<YOUR_WORKER>.workers.dev/webhook/telegram/<WEBHOOK_SECRET_PATH>",
-    "secret_token": "<TELEGRAM_WEBHOOK_SECRET>"
-  }'
+  -d '{"url":"https://<YOUR_WORKER_DOMAIN>/api/webhook/telegram/<TELEGRAM_WEBHOOK_SECRET>","secret_token":"<TELEGRAM_WEBHOOK_SECRET>"}'
 ```

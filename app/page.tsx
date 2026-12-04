@@ -1,5 +1,5 @@
-import DashboardApp from '@/components/DashboardApp';
+import { OptInDashboardApp } from '@/components/OptInDashboardApp';
 
 export default function HomePage() {
-  return <DashboardApp />;
+  return <OptInDashboardApp />;
 }

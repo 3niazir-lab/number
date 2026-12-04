@@ -1,88 +1,40 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdminRequest } from '@/lib/server/auth';
-import { createCampaign, getDb, listCampaigns } from '@/lib/server/db';
-import { jsonErrorResponse } from '@/lib/server/logger';
-
-export const runtime = 'nodejs';
+import { requireAdminAuth } from '@/lib/api-auth';
+import { createCampaign, listCampaigns } from '@/lib/db';
 
 export async function GET(req: NextRequest) {
-  try {
-    if (!(await requireAdminRequest(req))) {
-      return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
-    }
+  const auth = requireAdminAuth(req);
+  if (!auth.ok) return auth.response;
 
-    const db = await getDb();
-    const campaigns = await listCampaigns(db);
-    return NextResponse.json({ campaigns });
-  } catch (err) {
-    return jsonErrorResponse({
-      source: 'database',
-      route: 'GET /api/campaigns',
-      userMessage: 'خطا در دریافت فهرست کمپین‌ها.',
-      error: err,
-    });
-  }
+  return NextResponse.json({ campaigns: listCampaigns() });
 }
 
 export async function POST(req: NextRequest) {
+  const auth = requireAdminAuth(req);
+  if (!auth.ok) return auth.response;
+
+  let body: { name?: string; code?: string };
   try {
-    if (!(await requireAdminRequest(req))) {
-      return NextResponse.json({ error: 'احراز هویت الزامی است.' }, { status: 401 });
-    }
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'ساختار درخواست نامعتبر است.' }, { status: 400 });
+  }
 
-    let body: { name?: string; code?: string; targetCount?: number | null } = {};
-    try {
-      body = await req.json();
-    } catch {
-      return NextResponse.json({ error: 'بدنه درخواست نامعتبر است.' }, { status: 400 });
-    }
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  if (name.length < 3 || name.length > 120) {
+    return NextResponse.json(
+      { error: 'نام کمپین باید بین ۳ تا ۱۲۰ کاراکتر باشد.' },
+      { status: 400 }
+    );
+  }
 
-    const name = (body.name ?? '').trim();
-    if (name.length < 3 || name.length > 120) {
-      return NextResponse.json(
-        { error: 'نام کمپین باید بین ۳ تا ۱۲۰ کاراکتر باشد.' },
-        { status: 400 }
-      );
-    }
-
-    let targetCount: number | null = null;
-    if (body.targetCount !== undefined && body.targetCount !== null) {
-      const parsed = Math.floor(Number(body.targetCount));
-      if (!Number.isFinite(parsed) || parsed < 1 || parsed > 10_000_000) {
-        return NextResponse.json(
-          { error: 'هدف تعداد کمپین باید عددی معتبر بین ۱ تا ۱۰٬۰۰۰٬۰۰۰ باشد.' },
-          { status: 400 }
-        );
-      }
-      targetCount = parsed;
-    }
-
-    const db = await getDb();
-    try {
-      const campaign = await createCampaign(db, name, body.code, targetCount);
-      return NextResponse.json({ campaign }, { status: 201 });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('UNIQUE')) {
-        return NextResponse.json(
-          { error: 'کد کمپین تکراری است. لطفاً کد دیگری انتخاب کنید.' },
-          { status: 409 }
-        );
-      }
-      return jsonErrorResponse({
-        db,
-        source: 'database',
-        route: 'POST /api/campaigns',
-        userMessage: 'خطا در ایجاد کمپین.',
-        error: err,
-      });
-    }
+  try {
+    const campaign = createCampaign(name, body.code);
+    return NextResponse.json({ campaign }, { status: 201 });
   } catch (err) {
-    return jsonErrorResponse({
-      source: 'server_api',
-      route: 'POST /api/campaigns',
-      userMessage: 'خطا در ثبت کمپین جدید.',
-      error: err,
-    });
+    const message = err instanceof Error && err.message.includes('UNIQUE')
+      ? 'کد کمپین تکراری است. لطفاً کد دیگری انتخاب کنید.'
+      : 'خطا در ایجاد کمپین.';
+    return NextResponse.json({ error: message }, { status: 409 });
   }
 }

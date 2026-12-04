@@ -1,38 +1,32 @@
 import type {NextConfig} from 'next';
 
+const isCfStaticExport = process.env.CF_STATIC_EXPORT === '1';
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ['node:sqlite'],
   eslint: {
     ignoreDuringBuilds: true,
   },
   typescript: {
     ignoreBuildErrors: false,
   },
-  async rewrites() {
-    return [
-      {
-        source: '/webhook/telegram/:secret',
-        destination: '/api/webhook/telegram/:secret',
+  serverExternalPackages: ['node:sqlite'],
+  images: isCfStaticExport
+    ? { unoptimized: true }
+    : {
+        remotePatterns: [
+          {
+            protocol: 'https',
+            hostname: 'picsum.photos',
+            port: '',
+            pathname: '/**',
+          },
+        ],
       },
-    ];
-  },
-  // Allow access to remote image placeholder.
-  images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'picsum.photos',
-        port: '',
-        pathname: '/**', // This allows any path under the hostname
-      },
-    ],
-  },
-  output: 'standalone',
+  output: isCfStaticExport ? 'export' : 'standalone',
+  distDir: isCfStaticExport ? '.next-cf' : '.next',
   transpilePackages: ['motion'],
   webpack: (config, {dev}) => {
-    // HMR is disabled in AI Studio via DISABLE_HMR env var.
-    // Do not modify—file watching is disabled to prevent flickering during agent edits.
     if (dev && process.env.DISABLE_HMR === 'true') {
       config.watchOptions = {
         ignored: /.*/,

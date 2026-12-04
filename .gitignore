@@ -1,5 +1,8 @@
 node_modules/
 .next/
+.next-cf/
+out/
+cloudflare/public/
 coverage/
 .DS_Store
 *.log

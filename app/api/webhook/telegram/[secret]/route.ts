@@ -1,139 +1,110 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getRuntimeEnvVar } from '@/lib/server/cf-env';
+import { timingSafeEqualString } from '@/lib/auth';
+import { getSetting, recordTelegramConsentShare } from '@/lib/db';
 import {
-  getDb,
-  getSystemSettings,
-  recordTelegramOptIn,
-} from '@/lib/server/db';
-import { jsonErrorResponse, recordAppError } from '@/lib/server/logger';
-import {
-  extractStartCampaignCode,
+  buildRequestContactReplyMarkup,
+  redactPhoneForLog,
+  validateTelegramWebhookUpdate,
   type TelegramUpdatePayload,
-  validateOwnContactUpdate,
-  verifyWebhookSecretHeader,
-} from '@/lib/domain/telegram';
-
-export const runtime = 'nodejs';
+} from '@/lib/telegram';
 
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ secret: string }> }
 ) {
-  try {
-    const { secret } = await context.params;
-    const db = await getDb();
-    const settings = await getSystemSettings(db);
+  const { secret } = await context.params;
+  const expectedSecret = (
+    getSetting('telegram_webhook_secret') ||
+    process.env.TELEGRAM_WEBHOOK_SECRET ||
+    ''
+  ).trim();
 
-    if (!secret || secret !== settings.webhook_secret_path) {
-      await recordAppError({
-        db,
-        source: 'webhook',
-        level: 'warn',
-        route: 'POST /api/webhook/telegram/[secret]',
-        statusCode: 403,
-        message: 'مسیر وب‌هوک تلگرام با مقدار تنظیم‌شده مطابقت ندارد.',
-      });
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
-    }
-
-    const expectedToken = (await getRuntimeEnvVar('TELEGRAM_WEBHOOK_SECRET')) ?? '';
-    if (expectedToken.length > 0) {
-      const headerVal = req.headers.get('x-telegram-bot-api-secret-token');
-      if (!verifyWebhookSecretHeader(headerVal, expectedToken)) {
-        await recordAppError({
-          db,
-          source: 'webhook',
-          level: 'warn',
-          route: 'POST /api/webhook/telegram/[secret]',
-          statusCode: 403,
-          message: 'هدر x-telegram-bot-api-secret-token نامعتبر است.',
-        });
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-      }
-    }
-
-    let update: TelegramUpdatePayload;
-    try {
-      update = await req.json();
-    } catch {
-      return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
-    }
-
-    const botToken = await getRuntimeEnvVar('TELEGRAM_BOT_TOKEN');
-
-    if (update.message?.text?.startsWith('/start') && update.message.chat?.id) {
-      const code = extractStartCampaignCode(update.message.text);
-      if (botToken) {
-        const tgRes = await fetch(
-          `https://api.telegram.org/bot${botToken}/sendMessage`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: update.message.chat.id,
-              text:
-                'برای تایید شماره تلفن خود در سامانه، فقط شماره تلفن شما (بدون نام یا شناسه تلگرام) ثبت می‌شود. ' +
-                'در صورت تمایل دکمه «اشتراک‌گذاری شماره من» را بزنید. در هر زمان می‌توانید درخواست حذف دهید.' +
-                (code ? `\nکد کمپین: ${code}` : ''),
-              reply_markup: {
-                keyboard: [[{ text: 'اشتراک‌گذاری شماره من', request_contact: true }]],
-                resize_keyboard: true,
-                one_time_keyboard: true,
-              },
-            }),
-          }
-        ).catch((e) => {
-          void recordAppError({
-            db,
-            source: 'telegram_api',
-            level: 'error',
-            route: 'POST /api/webhook/telegram/[secret]',
-            message: 'خطا در ارسال دکمه اشتراک شماره به کاربر تلگرام.',
-            details: e,
-          });
-          return null;
-        });
-
-        if (tgRes && !tgRes.ok) {
-          const errText = await tgRes.text().catch(() => '');
-          await recordAppError({
-            db,
-            source: 'telegram_api',
-            level: 'error',
-            route: 'POST /api/webhook/telegram/[secret]',
-            statusCode: tgRes.status,
-            message: 'پاسخ ناموفق از Telegram sendMessage هنگام /start.',
-            details: errText,
-          });
-        }
-      }
-      return NextResponse.json({ ok: true, action: 'prompted_contact_share' });
-    }
-
-    const validation = validateOwnContactUpdate(update);
-    if (!validation.ok) {
-      return NextResponse.json({
-        ok: false,
-        rejected_reason: validation.reason,
-      });
-    }
-
-    const result = await recordTelegramOptIn(db, {
-      updateId: validation.updateId,
-      phoneE164: validation.phoneE164,
-      campaignCode: validation.campaignCode,
-    });
-
-    return NextResponse.json({
-      ok: true,
-      status: result.status,
-    });
-  } catch (err) {
-    return jsonErrorResponse({
-      source: 'webhook',
-      route: 'POST /api/webhook/telegram/[secret]',
-      userMessage: 'خطا در پردازش وب‌هوک تلگرام.',
-      error: err,
-    });
+  if (!expectedSecret) {
+    return NextResponse.json({ error: 'Webhook secret not configured.' }, { status: 503 });
   }
+
+  const headerSecret = req.headers.get('x-telegram-bot-api-secret-token') || '';
+  const pathMatches = timingSafeEqualString(secret, expectedSecret);
+  const headerMatches = headerSecret ? timingSafeEqualString(headerSecret, expectedSecret) : false;
+
+  if (!pathMatches && !headerMatches) {
+    return NextResponse.json({ error: 'Unauthorized webhook request.' }, { status: 401 });
+  }
+
+  let update: TelegramUpdatePayload;
+  try {
+    update = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  const validation = validateTelegramWebhookUpdate(update);
+  const botToken = (getSetting('telegram_bot_token') || process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const chatId = update.message?.chat?.id;
+
+  if (validation.reason === 'start_command' && botToken && chatId) {
+    const notice = [
+      'برای ثبت و تأیید اختیاری شماره تلفن خود در این کمپین، دکمه زیر را لمس کنید.',
+      'اطلاعات ذخیره‌شده: فقط شماره تلفن نرمال‌سازی‌شده، کد کمپین و زمان رضایت.',
+      'شناسه، نام کاربری و عکس پروفایل تلگرام شما ذخیره نمی‌شود و هر زمان می‌توانید درخواست حذف دهید.',
+    ].join('\n\n');
+
+    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: notice,
+        reply_markup: buildRequestContactReplyMarkup(),
+      }),
+    }).catch(() => undefined);
+
+    return NextResponse.json({ ok: true, action: 'prompted_contact_share' });
+  }
+
+  if (!validation.valid || !validation.phoneE164 || !validation.updateId) {
+    console.info(
+      JSON.stringify({
+        event: 'webhook_ignored',
+        reason: validation.reason,
+        updateId: update?.update_id ?? null,
+      })
+    );
+    return NextResponse.json({ ok: true, accepted: false, reason: validation.reason });
+  }
+
+  const result = recordTelegramConsentShare({
+    updateId: validation.updateId,
+    phoneE164: validation.phoneE164,
+    campaignCode: validation.campaignCode || null,
+  });
+
+  console.info(
+    JSON.stringify({
+      event: 'webhook_consent_recorded',
+      updateId: validation.updateId,
+      maskedPhone: redactPhoneForLog(validation.phoneE164),
+      duplicateUpdate: result.duplicateUpdate,
+      status: result.status,
+    })
+  );
+
+  if (botToken && chatId && !result.duplicateUpdate) {
+    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: 'شماره شما با رضایت خودتان با موفقیت ثبت و تأیید شد. متشکریم.',
+        reply_markup: { remove_keyboard: true },
+      }),
+    }).catch(() => undefined);
+  }
+
+  return NextResponse.json({
+    ok: true,
+    accepted: true,
+    duplicateUpdate: result.duplicateUpdate,
+    status: result.status,
+  });
 }

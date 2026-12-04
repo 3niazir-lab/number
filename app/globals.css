@@ -1,22 +1,22 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme inline {
+  --font-sans: var(--font-vazirmatn), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
 @layer base {
   html {
-    font-family: var(--font-vazirmatn), system-ui, -apple-system, sans-serif;
-    scroll-behavior: smooth;
+    direction: rtl;
+    color-scheme: light;
   }
 
-  body {
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+  html.dark {
+    color-scheme: dark;
   }
-}
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-.text-balance {
-  text-wrap: balance;
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 }
