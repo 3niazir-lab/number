@@ -15,6 +15,7 @@ import type {
   SystemSettings,
 } from '@/lib/domain/types';
 import { formatPersianDate, formatPersianNumber } from '@/lib/client/api';
+import { calculateCampaignProgress } from '@/lib/domain/campaign';
 
 interface OverviewRecentItem {
   id: string;
@@ -41,7 +42,14 @@ interface OverviewViewProps {
   estimate: QueueProcessingEstimate;
   settings: SystemSettings;
   onNavigate: (
-    tab: 'campaigns' | 'numbers' | 'generator' | 'exports' | 'guide' | 'settings'
+    tab:
+      | 'campaigns'
+      | 'numbers'
+      | 'generator'
+      | 'exports'
+      | 'guide'
+      | 'logs'
+      | 'settings'
   ) => void;
   onQuickCsvExport: () => void;
 }
@@ -166,10 +174,7 @@ export default function OverviewView({
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {campaigns.slice(0, 5).map((cmp) => {
-                const ratio =
-                  cmp.total_count > 0
-                    ? Math.round((cmp.confirmed_count / cmp.total_count) * 100)
-                    : 0;
+                const progress = calculateCampaignProgress(cmp);
                 return (
                   <div key={cmp.id} className="py-3.5 first:pt-0 last:pb-0">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -185,20 +190,30 @@ export default function OverviewView({
                           <span>{STATUS_LABELS[cmp.status] ?? cmp.status}</span>
                         </p>
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+                      <div className="text-xs text-slate-600 dark:text-slate-300 tabular-nums shrink-0 flex items-center gap-2">
                         <span className="font-semibold text-emerald-700 dark:text-emerald-400">
                           {formatPersianNumber(cmp.confirmed_count)} تاییدشده
                         </span>
-                        <span className="mx-1.5 text-slate-300 dark:text-slate-600">/</span>
+                        <span className="text-slate-300 dark:text-slate-600">/</span>
                         <span>
                           {formatPersianNumber(cmp.not_verified_count)} در انتظار
                         </span>
+                        <span className="font-bold text-sky-700 dark:text-sky-400">
+                          ({formatPersianNumber(progress.progressPercent)}٪)
+                        </span>
                       </div>
                     </div>
-                    <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      role="progressbar"
+                      aria-label={`پیشرفت کمپین ${cmp.name}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={progress.progressPercent}
+                      className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex"
+                    >
                       <div
-                        className="h-full bg-sky-600 dark:bg-sky-500 rounded-full transition-all duration-300"
-                        style={{ width: `${ratio}%` }}
+                        className="h-full bg-sky-600 dark:bg-sky-500 transition-all duration-300"
+                        style={{ width: `${progress.progressPercent}%` }}
                       />
                     </div>
                   </div>

@@ -8,6 +8,7 @@ import {
   Terminal,
   Copy,
   Check,
+  Send,
 } from 'lucide-react';
 import type { SystemSettings } from '@/lib/domain/types';
 import { apiFetch, formatPersianNumber } from '@/lib/client/api';
@@ -29,6 +30,7 @@ export default function SettingsView({
   const [notifyOnComplete, setNotifyOnComplete] = useState(settings.notify_on_complete);
   const [saving, setSaving] = useState(false);
   const [purging, setPurging] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
   const [copiedHook, setCopiedHook] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -58,6 +60,31 @@ export default function SettingsView({
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleTestTelegram() {
+    setFeedback(null);
+    setTestingTelegram(true);
+    try {
+      await apiFetch('/api/settings', token, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'test_telegram' }),
+      });
+      setFeedback({
+        type: 'success',
+        text: 'پیام آزمایشی با موفقیت به چت ادمین تلگرام ارسال شد.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'ارسال پیام آزمایشی به تلگرام ناموفق بود.',
+      });
+    } finally {
+      setTestingTelegram(false);
     }
   }
 
@@ -204,6 +231,16 @@ export default function SettingsView({
             >
               <Save className="w-4 h-4" />
               <span>{saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={testingTelegram}
+              onClick={handleTestTelegram}
+              className="h-10 px-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-60 text-slate-700 dark:text-slate-200 text-xs font-medium rounded-lg inline-flex items-center gap-2 whitespace-nowrap"
+            >
+              <Send className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <span>{testingTelegram ? 'در حال ارسال تست...' : 'تست ارسال پیام به ادمین'}</span>
             </button>
 
             <button

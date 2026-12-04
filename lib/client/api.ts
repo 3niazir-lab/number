@@ -1,3 +1,74 @@
+import {
+  addClientErrorLog,
+  reportClientErrorToServer,
+} from './error-logger';
+
+export async function parseApiErrorResponse(
+  res: Response,
+  route: string,
+  token?: string,
+  fallbackMessage = 'خطا در ارتباط با سرور'
+): Promise<string> {
+  const rawText = await res.text().catch(() => '');
+  let parsedError: string | null = null;
+  let parsedDetails: string | null = null;
+
+  if (rawText) {
+    try {
+      const json = JSON.parse(rawText) as {
+        error?: string;
+        details?: string;
+      };
+      if (json && typeof json.error === 'string' && json.error.trim().length > 0) {
+        parsedError = json.error.trim();
+      }
+      if (json && typeof json.details === 'string' && json.details.trim().length > 0) {
+        parsedDetails = json.details.trim();
+      }
+    } catch {
+      parsedDetails = rawText.replace(/\s+/g, ' ').slice(0, 600);
+    }
+  }
+
+  const finalMessage =
+    parsedError ??
+    `${fallbackMessage} (کد وضعیت: ${res.status})`;
+
+  const shouldLogLocally = res.status >= 500 || !parsedError;
+  if (shouldLogLocally) {
+    const entry = addClientErrorLog({
+      source: 'client',
+      level: res.status >= 500 ? 'error' : 'warn',
+      route,
+      statusCode: res.status,
+      message: finalMessage,
+      details: parsedDetails ?? rawText.slice(0, 600),
+    });
+
+    if (token && !parsedError) {
+      reportClientErrorToServer(token, {
+        source: 'client',
+        level: 'error',
+        route,
+        statusCode: res.status,
+        message: finalMessage,
+        details: entry.details,
+      });
+    }
+  } else if (res.status >= 400) {
+    addClientErrorLog({
+      source: 'client',
+      level: 'warn',
+      route,
+      statusCode: res.status,
+      message: finalMessage,
+      details: parsedDetails,
+    });
+  }
+
+  return finalMessage;
+}
+
 export async function apiFetch<T>(
   url: string,
   token: string,
@@ -15,19 +86,29 @@ export async function apiFetch<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(url, {
-    ...options,
-    headers,
-  });
+  const routeLabel = `${(options.method ?? 'GET').toUpperCase()} ${url}`;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch (networkErr) {
+    const msg = 'خطا در برقراری ارتباط شبکه با سرور';
+    addClientErrorLog({
+      source: 'client',
+      level: 'error',
+      route: routeLabel,
+      statusCode: 0,
+      message: msg,
+      details:
+        networkErr instanceof Error ? networkErr.message : String(networkErr),
+    });
+    throw new Error(msg);
+  }
 
   if (!res.ok) {
-    let errMsg = 'خطا در ارتباط با سرور';
-    try {
-      const data = (await res.json()) as { error?: string };
-      if (data.error) errMsg = data.error;
-    } catch {
-      // ignore parse failure
-    }
+    const errMsg = await parseApiErrorResponse(res, routeLabel, token);
     throw new Error(errMsg);
   }
 
@@ -39,20 +120,35 @@ export async function downloadAuthenticatedFile(
   token: string,
   fallbackFilename: string
 ): Promise<void> {
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
+  const routeLabel = `GET ${url}`;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch (networkErr) {
+    const msg = 'خطا در برقراری ارتباط شبکه هنگام دانلود فایل';
+    addClientErrorLog({
+      source: 'client',
+      level: 'error',
+      route: routeLabel,
+      statusCode: 0,
+      message: msg,
+      details:
+        networkErr instanceof Error ? networkErr.message : String(networkErr),
+    });
+    throw new Error(msg);
+  }
 
   if (!res.ok) {
-    let errMsg = 'دانلود فایل انجام نشد.';
-    try {
-      const data = (await res.json()) as { error?: string };
-      if (data.error) errMsg = data.error;
-    } catch {
-      // ignore
-    }
+    const errMsg = await parseApiErrorResponse(
+      res,
+      routeLabel,
+      token,
+      'دانلود فایل انجام نشد.'
+    );
     throw new Error(errMsg);
   }
 

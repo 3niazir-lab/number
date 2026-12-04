@@ -2,14 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  clearErrorLogs,
   createCampaign,
+  createExportJobRecord,
   createIsolatedTestDb,
   deleteCampaign,
   getConfirmedNumbersForExport,
   importNotVerifiedBatch,
+  insertErrorLog,
   listCampaigns,
+  listErrorLogs,
   listVerifiedNumbers,
+  loadExportArtifactBlob,
   recordTelegramOptIn,
+  saveExportArtifactBlob,
 } from './db';
 import {
   claimInitialAdminPasscode,
@@ -17,6 +23,7 @@ import {
   verifySessionToken,
 } from './auth';
 import { extractPhoneColumnFromFile, generateConfirmedXlsxBuffer } from './excel';
+import { redactSensitiveText } from './logger';
 
 test('DB deduplicates imported numbers as not_verified and upgrades on opt-in', async () => {
   const db = await createIsolatedTestDb();
@@ -108,3 +115,73 @@ test('XLSX export generates single-sheet single-column workbook and parses back 
   const parsed = await extractPhoneColumnFromFile('verified.xlsx', buf);
   assert.deepEqual(parsed, ['+989123456789']);
 });
+
+test('Campaign target_count and error_logs persistence with redaction work accurately', async () => {
+  const db = await createIsolatedTestDb();
+  const cmp = await createCampaign(db, 'کمپین هدفمند', 'TARGET_01', 250);
+  assert.equal(cmp.target_count, 250);
+
+  const campaigns = await listCampaigns(db);
+  assert.equal(campaigns[0].target_count, 250);
+
+  const redacted = redactSensitiveText(
+    'Failed calling https://api.telegram.org/bot123456:ABCdefGHIjklMNOpqrs/sendMessage with Bearer supersecrettoken123'
+  );
+  assert.equal(redacted.includes('123456:ABCdef'), false);
+  assert.equal(redacted.includes('supersecrettoken123'), false);
+  assert.equal(redacted.includes('bot[REDACTED_TOKEN]'), true);
+  assert.equal(redacted.includes('Bearer [REDACTED]'), true);
+
+  await insertErrorLog(db, {
+    source: 'server_api',
+    level: 'error',
+    route: '/api/exports',
+    statusCode: 500,
+    message: 'خطا در خروجی تست',
+    details: redacted,
+  });
+
+  await insertErrorLog(db, {
+    source: 'telegram_api',
+    level: 'warn',
+    route: 'telegram:sendMessage',
+    statusCode: 400,
+    message: 'چت ادمین یافت نشد',
+    details: null,
+  });
+
+  const allLogs = await listErrorLogs(db);
+  assert.equal(allLogs.length, 2);
+
+  const tgLogs = await listErrorLogs(db, { source: 'telegram_api', level: 'warn' });
+  assert.equal(tgLogs.length, 1);
+  assert.equal(tgLogs[0].route, 'telegram:sendMessage');
+
+  const cleared = await clearErrorLogs(db);
+  assert.equal(cleared, 2);
+  assert.equal((await listErrorLogs(db)).length, 0);
+});
+
+test('Export job parent row allows artifact blob storage under strict foreign keys', async () => {
+  const db = await createIsolatedTestDb();
+  const exportId = 'exp-fk-test-1';
+
+  await createExportJobRecord(db, {
+    id: exportId,
+    campaignId: null,
+    format: 'csv',
+    recordCount: 1,
+    r2ObjectKey: `export_${exportId}.csv`,
+    downloadToken: 'tok-abc',
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  });
+
+  const payload = Buffer.from('phone_e164\r\n+989123456789', 'utf8');
+  await saveExportArtifactBlob(db, exportId, payload);
+
+  const loaded = await loadExportArtifactBlob(db, exportId);
+  assert.ok(loaded);
+  assert.equal(loaded.toString('utf8'), 'phone_e164\r\n+989123456789');
+});
+
+

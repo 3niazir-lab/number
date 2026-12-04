@@ -1,12 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import ExcelJS from 'exceljs';
 import { getRuntimeCloudflareEnv } from './cf-env';
 import {
   loadExportArtifactBlob,
   saveExportArtifactBlob,
   type AppDatabase,
 } from './db';
+import {
+  buildSingleColumnXlsxBuffer,
+  parseFirstWorksheetRowsFromXlsx,
+} from './xlsx';
 import {
   buildXlsxRows,
   formatCampaignReportCsv,
@@ -47,24 +50,12 @@ export function resolveSafeExportFilePath(fileKey: string): string {
 export async function generateConfirmedXlsxBuffer(
   records: Array<{ phone_e164: string; status: PhoneVerificationStatus }>
 ): Promise<Buffer> {
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'Telegram Opt-in Number Manager';
-  workbook.created = new Date();
-
-  const sheet = workbook.addWorksheet('Verified Numbers');
-  sheet.columns = [
-    { header: 'Phone Number', key: 'Phone Number', width: 22 },
-  ];
-
   const rows = buildXlsxRows(records);
-  for (const r of rows) {
-    sheet.addRow(r);
-  }
-
-  sheet.getRow(1).font = { bold: true };
-
-  const arrayBuffer = await workbook.xlsx.writeBuffer();
-  return Buffer.from(arrayBuffer);
+  return buildSingleColumnXlsxBuffer(
+    'Verified Numbers',
+    'Phone Number',
+    rows.map((r) => r['Phone Number'])
+  );
 }
 
 /**
@@ -165,7 +156,7 @@ export async function readSavedExportArtifact(params: {
 }
 
 /**
- * Parses uploaded .xlsx or .csv file bytes and extracts raw phone strings.
+ * Parses uploaded .xlsx or .csv/.txt file bytes and extracts raw phone strings.
  */
 export async function extractPhoneColumnFromFile(
   fileName: string,
@@ -192,57 +183,31 @@ export async function extractPhoneColumnFromFile(
     return extracted;
   }
 
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(fileBuffer as unknown as ArrayBuffer);
-  const sheet = workbook.worksheets[0];
-  if (!sheet) return [];
+  const rows = parseFirstWorksheetRowsFromXlsx(new Uint8Array(fileBuffer));
+  if (rows.length === 0) return [];
 
   const extracted: string[] = [];
-  let phoneColIdx = 1;
+  let phoneColIdx = 0;
   let checkedFirstRow = false;
 
-  sheet.eachRow((row, rowNumber) => {
-    const values = row.values;
-    const cells: string[] = [];
-    if (Array.isArray(values)) {
-      for (let i = 1; i < values.length; i += 1) {
-        const cellVal = values[i];
-        cells.push(formatExcelCellValue(cellVal));
-      }
-    }
+  for (const cells of rows) {
+    if (cells.every((c) => c.trim().length === 0)) continue;
 
-    if (cells.every((c) => c.trim().length === 0)) return;
-
-    if (!checkedFirstRow && rowNumber === 1) {
+    if (!checkedFirstRow) {
       checkedFirstRow = true;
-      const idx = detectPhoneColumnIndex(cells);
-      phoneColIdx = idx + 1;
+      phoneColIdx = detectPhoneColumnIndex(cells);
       if (isLikelyHeaderRow(cells)) {
-        return;
+        continue;
       }
     }
 
-    const raw = cells[phoneColIdx - 1] ?? cells[0] ?? '';
+    const raw = cells[phoneColIdx] ?? cells[0] ?? '';
     if (raw.trim().length > 0) {
       extracted.push(raw.trim());
     }
-  });
+  }
 
   return extracted;
-}
-
-function formatExcelCellValue(val: unknown): string {
-  if (val === null || val === undefined) return '';
-  if (typeof val === 'string') return val;
-  if (typeof val === 'number') return String(val);
-  if (
-    typeof val === 'object' &&
-    'text' in val &&
-    typeof (val as { text?: unknown }).text === 'string'
-  ) {
-    return (val as { text: string }).text;
-  }
-  return String(val);
 }
 
 function detectPhoneColumnIndex(cells: string[]): number {

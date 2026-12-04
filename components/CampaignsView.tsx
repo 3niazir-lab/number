@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { Campaign, CampaignStatus } from '@/lib/domain/types';
 import { buildTelegramBotDeepLink } from '@/lib/domain/telegram';
+import { calculateCampaignProgress } from '@/lib/domain/campaign';
 import { apiFetch, formatPersianDate, formatPersianNumber } from '@/lib/client/api';
 
 interface CampaignsViewProps {
@@ -39,6 +40,7 @@ export default function CampaignsView({
 }: CampaignsViewProps) {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  const [targetCount, setTargetCount] = useState('');
   const [creating, setCreating] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -61,6 +63,20 @@ export default function CampaignsView({
       return;
     }
 
+    const parsedTarget = targetCount.trim()
+      ? Math.floor(Number(targetCount))
+      : null;
+    if (
+      targetCount.trim() &&
+      (!Number.isFinite(parsedTarget) || (parsedTarget ?? 0) < 1)
+    ) {
+      setFeedback({
+        type: 'error',
+        text: 'هدف تعداد تایید باید یک عدد صحیح مثبت باشد.',
+      });
+      return;
+    }
+
     setCreating(true);
     try {
       await apiFetch('/api/campaigns', token, {
@@ -68,10 +84,12 @@ export default function CampaignsView({
         body: JSON.stringify({
           name: name.trim(),
           code: code.trim() || undefined,
+          targetCount: parsedTarget,
         }),
       });
       setName('');
       setCode('');
+      setTargetCount('');
       setFeedback({ type: 'success', text: 'کمپین جدید با موفقیت ایجاد شد.' });
       await onRefresh();
     } catch (err) {
@@ -206,7 +224,7 @@ export default function CampaignsView({
           onSubmit={handleCreate}
           className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end"
         >
-          <div className="md:col-span-6">
+          <div className="md:col-span-5">
             <label
               htmlFor="campaign-name"
               className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
@@ -224,12 +242,12 @@ export default function CampaignsView({
             />
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <label
               htmlFor="campaign-code"
               className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
             >
-              کد یکتا (اختیاری - انگلیسی)
+              کد یکتا (اختیاری)
             </label>
             <input
               id="campaign-code"
@@ -238,6 +256,26 @@ export default function CampaignsView({
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="SPRING_2026"
+              className="w-full h-10 px-3 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label
+              htmlFor="campaign-target"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
+              هدف تایید (اختیاری)
+            </label>
+            <input
+              id="campaign-target"
+              type="number"
+              min={1}
+              max={10000000}
+              dir="ltr"
+              value={targetCount}
+              onChange={(e) => setTargetCount(e.target.value)}
+              placeholder="مثلاً 500"
               className="w-full h-10 px-3 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
           </div>
@@ -271,111 +309,175 @@ export default function CampaignsView({
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {campaigns.map((cmp) => {
               const deepLink = buildTelegramBotDeepLink(botUsername, cmp.code);
+              const progress = calculateCampaignProgress(cmp);
               return (
                 <div
                   key={cmp.id}
-                  className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors"
+                  data-testid={`campaign-card-${cmp.code}`}
+                  className="p-5 flex flex-col gap-4 hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors"
                 >
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {cmp.name}
-                      </h3>
-                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
-                        ·
-                      </span>
-                      <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                        {STATUS_TEXT[cmp.status]}
-                      </span>
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {cmp.name}
+                        </h3>
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                          ·
+                        </span>
+                        <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                          {STATUS_TEXT[cmp.status]}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-mono text-slate-700 dark:text-slate-300" dir="ltr">
+                          {cmp.code}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">
+                          {formatPersianNumber(cmp.confirmed_count)} تاییدشده
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">
+                          {formatPersianNumber(cmp.not_verified_count)} در انتظار تایید
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">
+                          کل: {formatPersianNumber(cmp.total_count)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>ساخت: {formatPersianDate(cmp.created_at)}</span>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <code
+                          dir="ltr"
+                          className="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded truncate max-w-xs sm:max-w-md"
+                        >
+                          {deepLink}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(cmp)}
+                          aria-label={`کپی لینک ربات برای ${cmp.name}`}
+                          className="h-8 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        >
+                          {copiedId === cmp.id ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>کپی شد</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>کپی لینک ربات</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-mono text-slate-700 dark:text-slate-300" dir="ltr">
-                        {cmp.code}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">
-                        {formatPersianNumber(cmp.confirmed_count)} تاییدشده
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        {formatPersianNumber(cmp.not_verified_count)} در انتظار تایید
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>ساخت: {formatPersianDate(cmp.created_at)}</span>
-                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {cmp.status !== 'collecting' && cmp.status !== 'completed' && (
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(cmp.id, 'collecting')}
+                          className="h-9 px-3 text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          <Play className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>فعال‌سازی</span>
+                        </button>
+                      )}
 
-                    <div className="flex items-center gap-2 pt-1">
-                      <code
-                        dir="ltr"
-                        className="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded truncate max-w-xs sm:max-w-md"
-                      >
-                        {deepLink}
-                      </code>
+                      {cmp.status === 'collecting' && (
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(cmp.id, 'paused')}
+                          className="h-9 px-3 text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          <Pause className="w-3.5 h-3.5 text-amber-600" />
+                          <span>توقف</span>
+                        </button>
+                      )}
+
+                      {cmp.status !== 'completed' && cmp.status !== 'cancelled' && (
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(cmp.id, 'completed')}
+                          className="h-9 px-3 text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5 text-sky-600" />
+                          <span>تکمیل کمپین</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
-                        onClick={() => handleCopyLink(cmp)}
-                        aria-label={`کپی لینک ربات برای ${cmp.name}`}
-                        className="h-8 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        onClick={() => handleDelete(cmp)}
+                        aria-label={`حذف کمپین ${cmp.name}`}
+                        className="h-9 px-3 text-xs font-medium bg-white dark:bg-slate-800 border border-red-200 dark:border-red-900 hover:bg-red-50 dark:hover:bg-red-950/60 text-red-700 dark:text-red-400 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
-                        {copiedId === cmp.id ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>کپی شد</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>کپی لینک ربات</span>
-                          </>
-                        )}
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>حذف</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {cmp.status !== 'collecting' && cmp.status !== 'completed' && (
-                      <button
-                        type="button"
-                        onClick={() => handleStatusChange(cmp.id, 'collecting')}
-                        className="h-9 px-3 text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
-                      >
-                        <Play className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>فعال‌سازی</span>
-                      </button>
-                    )}
+                  {/* Campaign Progress Bar Box */}
+                  <div className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 rounded-lg p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-300 font-medium">
+                        <span>
+                          {progress.mode === 'target' && progress.target
+                            ? `روند پیشرفت هدف (${formatPersianNumber(progress.confirmed)} از ${formatPersianNumber(progress.target)} شماره)`
+                            : 'روند تایید کمپین'}
+                        </span>
+                        {progress.mode === 'target' &&
+                          progress.remainingToTarget !== null &&
+                          progress.remainingToTarget > 0 && (
+                            <span className="text-slate-500 dark:text-slate-400 font-normal tabular-nums">
+                              ({formatPersianNumber(progress.remainingToTarget)} باقی‌مانده)
+                            </span>
+                          )}
+                      </div>
 
-                    {cmp.status === 'collecting' && (
-                      <button
-                        type="button"
-                        onClick={() => handleStatusChange(cmp.id, 'paused')}
-                        className="h-9 px-3 text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
-                      >
-                        <Pause className="w-3.5 h-3.5 text-amber-600" />
-                        <span>توقف</span>
-                      </button>
-                    )}
+                      <div className="flex items-center gap-3 tabular-nums">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {progress.total === 0
+                            ? 'بدون شماره ثبت‌شده'
+                            : `${formatPersianNumber(progress.confirmed)} تایید / ${formatPersianNumber(progress.notVerified)} در انتظار`}
+                        </span>
+                        <span className="font-bold text-sky-700 dark:text-sky-400">
+                          {formatPersianNumber(progress.progressPercent)}٪
+                        </span>
+                      </div>
+                    </div>
 
-                    {cmp.status !== 'completed' && cmp.status !== 'cancelled' && (
-                      <button
-                        type="button"
-                        onClick={() => handleStatusChange(cmp.id, 'completed')}
-                        className="h-9 px-3 text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
-                      >
-                        <CheckCheck className="w-3.5 h-3.5 text-sky-600" />
-                        <span>تکمیل کمپین</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(cmp)}
-                      aria-label={`حذف کمپین ${cmp.name}`}
-                      className="h-9 px-3 text-xs font-medium bg-white dark:bg-slate-800 border border-red-200 dark:border-red-900 hover:bg-red-50 dark:hover:bg-red-950/60 text-red-700 dark:text-red-400 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
+                    <div
+                      role="progressbar"
+                      aria-label={`نوار پیشرفت کمپین ${cmp.name}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={progress.progressPercent}
+                      className="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>حذف</span>
-                    </button>
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          cmp.status === 'completed' || progress.progressPercent === 100
+                            ? 'bg-emerald-600 dark:bg-emerald-500'
+                            : 'bg-sky-600 dark:bg-sky-500'
+                        }`}
+                        style={{ width: `${progress.progressPercent}%` }}
+                      />
+                      {progress.mode === 'ratio' &&
+                        progress.pendingSharePercent > 0 && (
+                          <div
+                            className="h-full bg-amber-400/70 dark:bg-amber-500/50 transition-all duration-300"
+                            style={{ width: `${progress.pendingSharePercent}%` }}
+                          />
+                        )}
+                    </div>
                   </div>
                 </div>
               );

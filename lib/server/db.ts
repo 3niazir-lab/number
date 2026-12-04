@@ -10,10 +10,14 @@ import {
 import type {
   Campaign,
   CampaignStatus,
+  ErrorLogLevel,
+  ErrorLogRecord,
+  ErrorLogSource,
   ExportFormat,
   ExportJob,
   PhoneVerificationStatus,
   RecordSource,
+  SystemDiagnostics,
   SystemSettings,
   VerifiedNumberRecord,
 } from '@/lib/domain/types';
@@ -59,6 +63,7 @@ function wrapSqlite(sqlite: DatabaseSync): AppDatabase {
       return { changes: Number(res.changes ?? 0) };
     },
     async batch(statements) {
+      if (statements.length === 0) return [];
       const results: Array<{ changes: number }> = [];
       sqlite.exec('BEGIN');
       try {
@@ -96,8 +101,9 @@ function wrapD1(d1: D1DatabaseLike): AppDatabase {
       return { changes: Number(res.meta?.changes ?? 0) };
     },
     async batch(statements) {
+      if (statements.length === 0) return [];
       const results: Array<{ changes: number }> = [];
-      const CHUNK_SIZE = 100;
+      const CHUNK_SIZE = 50;
       for (let i = 0; i < statements.length; i += CHUNK_SIZE) {
         const chunk = statements.slice(i, i + CHUNK_SIZE);
         const prepared = chunk.map((s) =>
@@ -182,6 +188,7 @@ export async function initializeSchema(db: AppDatabase): Promise<void> {
         code TEXT NOT NULL UNIQUE,
         name TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'collecting' CHECK (status IN ('draft', 'collecting', 'paused', 'completed', 'cancelled')),
+        target_count INTEGER,
         created_at TEXT NOT NULL,
         completed_at TEXT
       )`,
@@ -275,6 +282,27 @@ export async function initializeSchema(db: AppDatabase): Promise<void> {
       sql: 'CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires ON admin_sessions(expires_at)',
     },
     {
+      sql: `CREATE TABLE IF NOT EXISTS error_logs (
+        id TEXT PRIMARY KEY,
+        source TEXT NOT NULL,
+        level TEXT NOT NULL DEFAULT 'error' CHECK (level IN ('error', 'warn')),
+        route TEXT,
+        status_code INTEGER,
+        message TEXT NOT NULL,
+        details TEXT,
+        created_at TEXT NOT NULL
+      )`,
+    },
+    {
+      sql: 'CREATE INDEX IF NOT EXISTS idx_error_logs_created ON error_logs(created_at DESC)',
+    },
+    {
+      sql: 'CREATE INDEX IF NOT EXISTS idx_error_logs_level ON error_logs(level)',
+    },
+    {
+      sql: 'CREATE INDEX IF NOT EXISTS idx_error_logs_source ON error_logs(source)',
+    },
+    {
       sql: 'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING',
       params: ['bot_username', botUsername],
     },
@@ -295,6 +323,18 @@ export async function initializeSchema(db: AppDatabase): Promise<void> {
       params: ['webhook_secret_path', defaultWebhookPath],
     },
   ]);
+
+  // Upgrade existing D1/SQLite campaigns tables created before target_count existed
+  try {
+    const columns = await db.all<{ name: string }>(
+      'PRAGMA table_info(campaigns)'
+    );
+    if (!columns.some((c) => c.name === 'target_count')) {
+      await db.run('ALTER TABLE campaigns ADD COLUMN target_count INTEGER');
+    }
+  } catch {
+    // Ignore if already exists
+  }
 }
 
 async function seedDemoDataIfEmpty(db: AppDatabase): Promise<void> {
@@ -310,34 +350,37 @@ async function seedDemoDataIfEmpty(db: AppDatabase): Promise<void> {
 
   const statements: Array<{ sql: string; params: unknown[] }> = [
     {
-      sql: 'INSERT INTO campaigns (id, code, name, status, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?)',
+      sql: 'INSERT INTO campaigns (id, code, name, status, target_count, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       params: [
         c1Id,
         'WINTER_VIP_01',
         'تایید شماره مشتریان باشگاه مشتریان زمستان',
         'collecting',
+        10,
         new Date(now - 5 * 86400_000).toISOString(),
         null,
       ],
     },
     {
-      sql: 'INSERT INTO campaigns (id, code, name, status, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?)',
+      sql: 'INSERT INTO campaigns (id, code, name, status, target_count, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       params: [
         c2Id,
         'SUPPORT_OPTIN_02',
         'اطلاع‌رسانی وضعیت سفارش و پشتیبانی تلگرام',
         'collecting',
+        null,
         new Date(now - 2 * 86400_000).toISOString(),
         null,
       ],
     },
     {
-      sql: 'INSERT INTO campaigns (id, code, name, status, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?)',
+      sql: 'INSERT INTO campaigns (id, code, name, status, target_count, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       params: [
         c3Id,
         'AUTUMN_CLOSE_03',
         'کمپین رضایت‌سنجی پاییز',
         'completed',
+        null,
         new Date(now - 14 * 86400_000).toISOString(),
         new Date(now - 7 * 86400_000).toISOString(),
       ],
@@ -407,6 +450,7 @@ export async function listCampaigns(db: AppDatabase): Promise<Campaign[]> {
     code: string;
     name: string;
     status: CampaignStatus;
+    target_count: number | null;
     created_at: string;
     completed_at: string | null;
     confirmed_count: number | null;
@@ -418,6 +462,7 @@ export async function listCampaigns(db: AppDatabase): Promise<Campaign[]> {
       c.code,
       c.name,
       c.status,
+      c.target_count,
       c.created_at,
       c.completed_at,
       SUM(CASE WHEN v.status = 'telegram_confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
@@ -434,6 +479,10 @@ export async function listCampaigns(db: AppDatabase): Promise<Campaign[]> {
     code: r.code,
     name: r.name,
     status: r.status,
+    target_count:
+      r.target_count !== null && r.target_count !== undefined
+        ? Number(r.target_count)
+        : null,
     created_at: r.created_at,
     completed_at: r.completed_at,
     confirmed_count: Number(r.confirmed_count ?? 0),
@@ -445,21 +494,29 @@ export async function listCampaigns(db: AppDatabase): Promise<Campaign[]> {
 export async function createCampaign(
   db: AppDatabase,
   name: string,
-  code?: string
+  code?: string,
+  targetCount?: number | null
 ): Promise<Campaign> {
   const id = crypto.randomUUID();
   const cleanName = name.trim();
   const cleanCode =
     code?.trim().replace(/[^A-Za-z0-9_-]/g, '').toUpperCase() ||
     `CMP_${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const cleanTarget =
+    typeof targetCount === 'number' &&
+    Number.isFinite(targetCount) &&
+    targetCount > 0
+      ? Math.floor(targetCount)
+      : null;
   const now = new Date().toISOString();
 
   await db.run(
-    `INSERT INTO campaigns (id, code, name, status, created_at, completed_at)
-     VALUES (?, ?, ?, 'collecting', ?, NULL)`,
+    `INSERT INTO campaigns (id, code, name, status, target_count, created_at, completed_at)
+     VALUES (?, ?, ?, 'collecting', ?, ?, NULL)`,
     id,
     cleanCode,
     cleanName,
+    cleanTarget,
     now
   );
 
@@ -468,6 +525,7 @@ export async function createCampaign(
     code: cleanCode,
     name: cleanName,
     status: 'collecting',
+    target_count: cleanTarget,
     created_at: now,
     completed_at: null,
     confirmed_count: 0,
@@ -586,6 +644,10 @@ export async function recordTelegramOptIn(
   return { status: 'recorded', campaignId: campaign.id };
 }
 
+/**
+ * Inserts generated or imported numbers as `not_verified` using multi-row SQL inserts
+ * (15 rows * 5 params = 75 bound parameters per statement, keeping D1 subrequests fast and bounded).
+ */
 export async function importNotVerifiedBatch(
   db: AppDatabase,
   params: {
@@ -597,27 +659,46 @@ export async function importNotVerifiedBatch(
     >;
   }
 ): Promise<{ insertedCount: number; alreadyExistsCount: number }> {
-  const now = new Date().toISOString();
-  const sql = `INSERT INTO verified_numbers (id, phone_e164, campaign_id, status, consent_at, source, created_at)
-    VALUES (?, ?, ?, 'not_verified', NULL, ?, ?)
-    ON CONFLICT(phone_e164) DO NOTHING`;
+  if (params.phonesE164.length === 0) {
+    return { insertedCount: 0, alreadyExistsCount: 0 };
+  }
 
-  const statements = params.phonesE164.map((phone) => ({
-    sql,
-    params: [crypto.randomUUID(), phone, params.campaignId, params.source, now],
-  }));
+  const now = new Date().toISOString();
+  const ROWS_PER_STATEMENT = 15;
+  const statements: Array<{ sql: string; params: unknown[] }> = [];
+
+  for (let i = 0; i < params.phonesE164.length; i += ROWS_PER_STATEMENT) {
+    const chunk = params.phonesE164.slice(i, i + ROWS_PER_STATEMENT);
+    const placeholders = chunk
+      .map(() => "(?, ?, ?, 'not_verified', NULL, ?, ?)")
+      .join(', ');
+    const sql = `INSERT INTO verified_numbers (id, phone_e164, campaign_id, status, consent_at, source, created_at)
+      VALUES ${placeholders}
+      ON CONFLICT(phone_e164) DO NOTHING`;
+
+    const bindParams: unknown[] = [];
+    for (const phone of chunk) {
+      bindParams.push(
+        crypto.randomUUID(),
+        phone,
+        params.campaignId,
+        params.source,
+        now
+      );
+    }
+
+    statements.push({ sql, params: bindParams });
+  }
 
   const results = await db.batch(statements);
   let insertedCount = 0;
-  let alreadyExistsCount = 0;
-
   for (const res of results) {
-    if (res.changes > 0) {
-      insertedCount += 1;
-    } else {
-      alreadyExistsCount += 1;
-    }
+    insertedCount += Number(res.changes ?? 0);
   }
+  const alreadyExistsCount = Math.max(
+    0,
+    params.phonesE164.length - insertedCount
+  );
 
   return { insertedCount, alreadyExistsCount };
 }
@@ -910,5 +991,122 @@ export async function purgeExpiredRetentionRecords(
   return {
     deletedNumbers: Number(numRes.changes ?? 0),
     deletedExports: Number(expRes.changes ?? 0),
+  };
+}
+
+export async function insertErrorLog(
+  db: AppDatabase,
+  params: {
+    source: ErrorLogSource;
+    level: ErrorLogLevel;
+    route: string | null;
+    statusCode: number | null;
+    message: string;
+    details: string | null;
+  }
+): Promise<ErrorLogRecord> {
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+
+  await db.run(
+    `INSERT INTO error_logs (id, source, level, route, status_code, message, details, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    params.source,
+    params.level,
+    params.route,
+    params.statusCode,
+    params.message,
+    params.details,
+    createdAt
+  );
+
+  // Keep error_logs bounded to latest 500 records
+  await db.run(
+    `DELETE FROM error_logs
+     WHERE id NOT IN (
+       SELECT id FROM error_logs ORDER BY created_at DESC LIMIT 500
+     )`
+  );
+
+  return {
+    id,
+    source: params.source,
+    level: params.level,
+    route: params.route,
+    status_code: params.statusCode,
+    message: params.message,
+    details: params.details,
+    created_at: createdAt,
+  };
+}
+
+export async function listErrorLogs(
+  db: AppDatabase,
+  filters: {
+    level?: ErrorLogLevel | 'all';
+    source?: ErrorLogSource | 'all';
+    search?: string;
+    limit?: number;
+  } = {}
+): Promise<ErrorLogRecord[]> {
+  const clauses: string[] = [];
+  const args: Array<string | number> = [];
+
+  if (filters.level && filters.level !== 'all') {
+    clauses.push('level = ?');
+    args.push(filters.level);
+  }
+  if (filters.source && filters.source !== 'all') {
+    clauses.push('source = ?');
+    args.push(filters.source);
+  }
+  if (filters.search && filters.search.trim().length > 0) {
+    const q = `%${filters.search.trim()}%`;
+    clauses.push('(message LIKE ? OR route LIKE ? OR details LIKE ?)');
+    args.push(q, q, q);
+  }
+
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+  const limit = Math.min(200, Math.max(1, filters.limit ?? 100));
+
+  return db.all<ErrorLogRecord>(
+    `SELECT id, source, level, route, status_code, message, details, created_at
+     FROM error_logs
+     ${where}
+     ORDER BY created_at DESC
+     LIMIT ?`,
+    ...args,
+    limit
+  );
+}
+
+export async function clearErrorLogs(db: AppDatabase): Promise<number> {
+  const res = await db.run('DELETE FROM error_logs');
+  return Number(res.changes ?? 0);
+}
+
+export async function getSystemDiagnostics(
+  db: AppDatabase
+): Promise<SystemDiagnostics> {
+  const cfEnv = await getRuntimeCloudflareEnv();
+  const [settings, cmpRow, numRow, errRow] = await Promise.all([
+    getSystemSettings(db),
+    db.get<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM campaigns'),
+    db.get<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM verified_numbers'),
+    db.get<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM error_logs'),
+  ]);
+
+  return {
+    databaseKind: db.kind,
+    databaseHealthy: true,
+    hasBotToken: settings.has_bot_token,
+    hasWebhookSecret: settings.has_webhook_secret,
+    hasAdminChatId: Boolean(settings.admin_chat_id),
+    hasR2Bucket: Boolean(cfEnv.EXPORTS_BUCKET),
+    campaignsCount: Number(cmpRow?.cnt ?? 0),
+    numbersCount: Number(numRow?.cnt ?? 0),
+    errorLogsCount: Number(errRow?.cnt ?? 0),
+    checkedAt: new Date().toISOString(),
   };
 }

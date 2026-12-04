@@ -22,6 +22,7 @@ export interface Campaign {
   code: string;
   name: string;
   status: CampaignStatus;
+  target_count: number | null;
   created_at: string;
   completed_at: string | null;
   confirmed_count: number;
@@ -71,4 +72,37 @@ export interface QueueProcessingEstimate {
   estimatedExportSeconds: number;
   totalProcessingSeconds: number;
   noteFa: string;
+}
+
+export type ErrorLogLevel = 'error' | 'warn';
+
+export type ErrorLogSource =
+  | 'server_api'
+  | 'webhook'
+  | 'database'
+  | 'telegram_api'
+  | 'client';
+
+export interface ErrorLogRecord {
+  id: string;
+  source: ErrorLogSource;
+  level: ErrorLogLevel;
+  route: string | null;
+  status_code: number | null;
+  message: string;
+  details: string | null;
+  created_at: string;
+}
+
+export interface SystemDiagnostics {
+  databaseKind: 'd1' | 'sqlite';
+  databaseHealthy: boolean;
+  hasBotToken: boolean;
+  hasWebhookSecret: boolean;
+  hasAdminChatId: boolean;
+  hasR2Bucket: boolean;
+  campaignsCount: number;
+  numbersCount: number;
+  errorLogsCount: number;
+  checkedAt: string;
 }

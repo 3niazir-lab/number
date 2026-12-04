@@ -16,6 +16,7 @@ import {
   BookOpen,
   Sun,
   Moon,
+  AlertTriangle,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import AuthGate from './AuthGate';
@@ -26,12 +27,14 @@ import NumberGeneratorView from './NumberGeneratorView';
 import ExportsView from './ExportsView';
 import SettingsView from './SettingsView';
 import GuideView from './GuideView';
+import ErrorLogsView from './ErrorLogsView';
 import type {
   Campaign,
   QueueProcessingEstimate,
   SystemSettings,
 } from '@/lib/domain/types';
 import { apiFetch, downloadAuthenticatedFile } from '@/lib/client/api';
+import { addClientErrorLog } from '@/lib/client/error-logger';
 import { useThemeMode } from '@/lib/client/theme';
 
 type ActiveTab =
@@ -41,6 +44,7 @@ type ActiveTab =
   | 'generator'
   | 'exports'
   | 'guide'
+  | 'logs'
   | 'settings';
 
 interface OverviewPayload {
@@ -74,6 +78,7 @@ const TAB_TITLES: Record<ActiveTab, string> = {
   generator: 'تولید رنج شماره',
   exports: 'مرکز خروجی‌ها',
   guide: 'راهنمای وب‌هوک و کار با سایت',
+  logs: 'گزارش خطاهای برنامه',
   settings: 'تنظیمات و استقرار کلودفلر',
 };
 
@@ -93,6 +98,38 @@ export default function DashboardApp() {
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
+
+  useEffect(() => {
+    const onWindowError = (event: ErrorEvent) => {
+      addClientErrorLog({
+        source: 'client',
+        level: 'error',
+        route: event.filename || 'window',
+        message: event.message || 'خطای غیرمنتظره رابط کاربری',
+        details: event.error instanceof Error ? event.error.stack ?? null : null,
+      });
+    };
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      addClientErrorLog({
+        source: 'client',
+        level: 'error',
+        route: 'promise',
+        message:
+          reason instanceof Error
+            ? reason.message
+            : 'خطای پردازش ناهمگام در مرورگر',
+        details: reason instanceof Error ? reason.stack ?? null : String(reason),
+      });
+    };
+
+    window.addEventListener('error', onWindowError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => {
+      window.removeEventListener('error', onWindowError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -222,6 +259,7 @@ export default function DashboardApp() {
     { id: 'generator', label: 'تولید رنج شماره', icon: Hash },
     { id: 'exports', label: 'مرکز خروجی‌ها', icon: Download },
     { id: 'guide', label: 'راهنمای وب‌هوک و سایت', icon: BookOpen },
+    { id: 'logs', label: 'گزارش خطاها', icon: AlertTriangle },
     { id: 'settings', label: 'تنظیمات و کلودفلر', icon: Settings },
   ];
 
@@ -424,21 +462,35 @@ export default function DashboardApp() {
           {toast && (
             <div
               role="status"
-              className={`mb-5 rounded-xl px-4 py-3 text-sm border flex items-center justify-between gap-3 ${
+              className={`mb-5 rounded-xl px-4 py-3 text-sm border flex flex-wrap items-center justify-between gap-3 ${
                 toast.type === 'success'
                   ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
                   : 'bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800 text-red-800 dark:text-red-200'
               }`}
             >
               <span>{toast.text}</span>
-              <button
-                type="button"
-                aria-label="بستن پیام"
-                onClick={() => setToast(null)}
-                className="text-xs underline shrink-0"
-              >
-                بستن
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                {toast.type === 'error' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('logs');
+                      setToast(null);
+                    }}
+                    className="text-xs font-medium underline"
+                  >
+                    مشاهده گزارش خطاها
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="بستن پیام"
+                  onClick={() => setToast(null)}
+                  className="text-xs underline"
+                >
+                  بستن
+                </button>
+              </div>
             </div>
           )}
 
@@ -498,6 +550,7 @@ export default function DashboardApp() {
                 <ExportsView token={token} campaigns={data.campaigns} />
               )}
               {activeTab === 'guide' && <GuideView settings={data.settings} />}
+              {activeTab === 'logs' && <ErrorLogsView token={token} />}
               {activeTab === 'settings' && (
                 <SettingsView
                   token={token}

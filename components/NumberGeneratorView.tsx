@@ -23,7 +23,11 @@ import {
   type RangeGeneratorInput,
 } from '@/lib/domain/generator';
 import { maskPhoneE164 } from '@/lib/domain/phone';
-import { apiFetch, formatPersianNumber } from '@/lib/client/api';
+import {
+  apiFetch,
+  formatPersianNumber,
+  parseApiErrorResponse,
+} from '@/lib/client/api';
 
 interface NumberGeneratorViewProps {
   token: string;
@@ -127,8 +131,13 @@ export default function NumberGeneratorView({
       });
 
       if (!res.ok) {
-        const errData = (await res.json()) as { error?: string };
-        throw new Error(errData.error ?? 'تولید فایل خروجی ناموفق بود.');
+        const msg = await parseApiErrorResponse(
+          res,
+          'POST /api/generator (export)',
+          token,
+          'تولید فایل خروجی ناموفق بود.'
+        );
+        throw new Error(msg);
       }
 
       const blob = await res.blob();

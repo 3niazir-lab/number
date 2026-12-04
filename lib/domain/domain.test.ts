@@ -23,6 +23,7 @@ import {
 } from './exports';
 import { parseBearerToken, validatePasscodeStrength } from './auth';
 import { generatePhoneRange, validateRangeInput } from './generator';
+import { calculateCampaignProgress } from './campaign';
 
 test('toAsciiDigits converts Persian and Arabic-Indic digits', () => {
   assert.equal(toAsciiDigits('۰۹۱۲۳۴۵۶۷۸۹'), '09123456789');
@@ -218,4 +219,37 @@ test('generatePhoneRange handles prefix + zero-padded range and rejects oversize
   });
   assert.equal(tooBig.ok, false);
 });
+
+test('calculateCampaignProgress computes target-based and ratio-based progress', () => {
+  const withTarget = calculateCampaignProgress({
+    confirmed_count: 25,
+    not_verified_count: 15,
+    total_count: 40,
+    target_count: 50,
+  });
+  assert.equal(withTarget.mode, 'target');
+  assert.equal(withTarget.progressPercent, 50);
+  assert.equal(withTarget.remainingToTarget, 25);
+  assert.equal(withTarget.confirmedSharePercent, 63);
+
+  const withoutTarget = calculateCampaignProgress({
+    confirmed_count: 3,
+    not_verified_count: 7,
+    total_count: 10,
+    target_count: null,
+  });
+  assert.equal(withoutTarget.mode, 'ratio');
+  assert.equal(withoutTarget.progressPercent, 30);
+  assert.equal(withoutTarget.remainingToTarget, null);
+
+  const empty = calculateCampaignProgress({
+    confirmed_count: 0,
+    not_verified_count: 0,
+    total_count: 0,
+    target_count: null,
+  });
+  assert.equal(empty.progressPercent, 0);
+  assert.equal(empty.confirmedSharePercent, 0);
+});
+
 
