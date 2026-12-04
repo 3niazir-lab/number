@@ -1,8 +1,11 @@
 node_modules/
 .next/
 .next-cf/
+.cf_api_backup/
+.wrangler/
 out/
 cloudflare/public/
+data/
 coverage/
 .DS_Store
 *.log

@@ -569,7 +569,7 @@ export function SettingsCloudflareSection({
               <span>۱. ایجاد دیتابیس D1 و مایگریشن</span>
             </div>
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              ایجاد دیتابیس اختصاصی D1، جایگذاری <span className="font-mono">database_id</span> در <span className="font-mono">wrangler.toml</span> ریشه و اجرای جداول:
+              دیتابیس D1 به صورت خودکار در استقرار کلودفلر متصل و جداول آن ساخته می‌شود؛ برای ساخت دستی یا مایگریشن مستقیم:
             </p>
             <pre dir="ltr" className="bg-slate-900 dark:bg-slate-950 border border-slate-800 text-slate-100 rounded p-2.5 overflow-x-auto font-mono text-[11px]">
 {`npx wrangler d1 create optin-numbers-db

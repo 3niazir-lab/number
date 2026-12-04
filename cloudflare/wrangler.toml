@@ -1,7 +1,8 @@
-name = "telegram-optin-manager-worker"
+name = "number"
 main = "src/index.ts"
 compatibility_date = "2025-12-01"
 compatibility_flags = ["nodejs_compat"]
+keep_vars = true
 
 # Serve compiled static frontend from ./public while routing all /api/* requests through the Worker first
 [build]
@@ -13,24 +14,24 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
-# Non-secret environment variables editable directly in Cloudflare Dashboard
-# (Workers & Pages -> Settings -> Variables and Secrets)
+# Non-secret default variable (keep_vars = true preserves values edited in Cloudflare Dashboard)
 [vars]
 BOT_USERNAME = "OptInVerifyBot"
-TELEGRAM_ADMIN_CHAT_ID = ""
 
-# Sensitive secrets to add in Cloudflare Dashboard (Type: Secret) or via `wrangler secret put`:
+# Secrets / Variables to configure directly in Cloudflare Dashboard
+# (Workers & Pages -> number -> Settings -> Variables and Secrets) or via `wrangler secret put`:
 # - ADMIN_PASSCODE
 # - TELEGRAM_BOT_TOKEN
 # - TELEGRAM_WEBHOOK_SECRET
-# - TELEGRAM_ADMIN_CHAT_ID (optional override as Secret)
+# - TELEGRAM_ADMIN_CHAT_ID
 # - SESSION_SECRET (optional; auto-generated in D1 if omitted)
 
 # Exclusive Cloudflare D1 Database (no R2 or Queues required)
+# Wrangler v4 automatically provisions/binds this D1 database when database_id is omitted,
+# or you may optionally set your existing D1 UUID: database_id = "<YOUR_D1_DATABASE_ID>"
 [[d1_databases]]
 binding = "DB"
 database_name = "optin-numbers-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 migrations_dir = "migrations"
 
 [triggers]

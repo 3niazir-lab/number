@@ -247,12 +247,6 @@ export async function ensureD1Seeded(db: D1Database): Promise<void> {
   statements.push(
     db
       .prepare('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING')
-      .bind('bot_username', 'OptInVerifyBot', ts),
-    db
-      .prepare('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING')
-      .bind('admin_chat_id', '', ts),
-    db
-      .prepare('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING')
       .bind('retention_days', '90', ts),
     db
       .prepare('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
@@ -355,7 +349,7 @@ export async function insertPendingNumbersBatch(
   const now = new Date().toISOString();
   // 5 bound params per row -> 18 rows = 90 params (safely under SQLite/D1 100-param limit per statement)
   const ROWS_PER_STMT = 18;
-  const STMTS_PER_BATCH = 25;
+  const STMTS_PER_BATCH = 50;
 
   const stmts: D1PreparedStatement[] = [];
   for (let i = 0; i < numbers.length; i += ROWS_PER_STMT) {

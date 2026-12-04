@@ -1,0 +1,192 @@
+2026-12-04T20:04:02.593Z	Initializing build environment...
+2026-12-04T20:04:13.297Z	Success: Finished initializing build environment
+2026-12-04T20:04:14.038Z	Cloning repository...
+2026-12-04T20:04:15.746Z	Restoring from dependencies cache
+2026-12-04T20:04:15.749Z	Restoring from build output cache
+2026-12-04T20:04:15.750Z	Detected the following tools from environment: bun@1.4.4, nodejs@24.22.1
+2026-12-04T20:04:15.850Z	Installing project dependencies: bun install --frozen-lockfile
+2026-12-04T20:04:15.989Z	bun install v1.4.4 (38afee6c8)
+2026-12-04T20:04:23.096Z	
+2026-12-04T20:04:23.096Z	+ @tailwindcss/postcss@4.1.11
+2026-12-04T20:04:23.096Z	+ @tailwindcss/typography@0.5.20
+2026-12-04T20:04:23.096Z	+ @types/node@20.19.43
+2026-12-04T20:04:23.096Z	+ @types/react@19.3.3
+2026-12-04T20:04:23.096Z	+ @types/react-dom@19.3.0
+2026-12-04T20:04:23.096Z	+ eslint@9.39.1
+2026-12-04T20:04:23.096Z	+ eslint-config-next@16.0.8
+2026-12-04T20:04:23.097Z	+ firebase-tools@15.37.0
+2026-12-04T20:04:23.097Z	+ tailwindcss@4.1.11
+2026-12-04T20:04:23.097Z	+ tw-animate-css@1.4.0
+2026-12-04T20:04:23.097Z	+ typescript@5.9.3
+2026-12-04T20:04:23.097Z	+ @google/genai@2.32.0
+2026-12-04T20:04:23.097Z	+ @hookform/resolvers@5.9.2
+2026-12-04T20:04:23.097Z	+ autoprefixer@10.7.1
+2026-12-04T20:04:23.097Z	+ class-variance-authority@0.7.1
+2026-12-04T20:04:23.097Z	+ clsx@2.1.1
+2026-12-04T20:04:23.097Z	+ fflate@0.8.3
+2026-12-04T20:04:23.097Z	+ lucide-react@0.553.0
+2026-12-04T20:04:23.097Z	+ motion@12.43.0
+2026-12-04T20:04:23.097Z	+ next@15.5.29
+2026-12-04T20:04:23.097Z	+ postcss@8.5.34
+2026-12-04T20:04:23.097Z	+ react@19.3.1
+2026-12-04T20:04:23.098Z	+ react-dom@19.3.1
+2026-12-04T20:04:23.098Z	+ tailwind-merge@3.7.3
+2026-12-04T20:04:23.098Z	
+2026-12-04T20:04:23.098Z	877 packages installed [7.14s]
+2026-12-04T20:04:23.098Z	
+2026-12-04T20:04:23.098Z	Blocked 3 postinstalls. Run `bun pm untrusted` for details.
+2026-12-04T20:04:23.303Z	Executing user build command: bun run build
+2026-12-04T20:04:23.381Z	$ node cloudflare/smart-build.mjs
+2026-12-04T20:04:23.485Z	Cloudflare CI detected — building static assets into cloudflare/public...
+2026-12-04T20:04:24.878Z	⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache
+2026-12-04T20:04:24.963Z	   ▲ Next.js 15.5.29
+2026-12-04T20:04:24.964Z	
+2026-12-04T20:04:24.987Z	   Creating an optimized production build ...
+2026-12-04T20:04:25.015Z	   Using tsconfig file: tsconfig.cf.json
+2026-12-04T20:04:34.100Z	 ✓ Compiled successfully in 9.0s
+2026-12-04T20:04:34.102Z	   Skipping linting
+2026-12-04T20:04:34.102Z	   Checking validity of types ...
+2026-12-04T20:04:38.808Z	   Collecting page data ...
+2026-12-04T20:04:39.927Z	   Generating static pages (0/4) ...
+2026-12-04T20:04:40.631Z	   Generating static pages (1/4) 
+2026-12-04T20:04:40.631Z	   Generating static pages (2/4) 
+2026-12-04T20:04:40.631Z	   Generating static pages (3/4) 
+2026-12-04T20:04:40.631Z	 ✓ Generating static pages (4/4)
+2026-12-04T20:04:41.049Z	   Finalizing page optimization ...
+2026-12-04T20:04:41.054Z	   Collecting build traces ...
+2026-12-04T20:04:46.405Z	   Exporting (0/2) ...
+2026-12-04T20:04:46.666Z	 ✓ Exporting (2/2)
+2026-12-04T20:04:46.677Z	
+2026-12-04T20:04:46.680Z	Route (app)                                 Size  First Load JS
+2026-12-04T20:04:46.680Z	┌ ○ /                                    68.7 kB         171 kB
+2026-12-04T20:04:46.680Z	└ ○ /_not-found                            993 B         103 kB
+2026-12-04T20:04:46.680Z	+ First Load JS shared by all             102 kB
+2026-12-04T20:04:46.680Z	  ├ chunks/255-d98a8cbc9cb07ed7.js       46.4 kB
+2026-12-04T20:04:46.680Z	  ├ chunks/4bd1b696-21f374d1156f834a.js  54.2 kB
+2026-12-04T20:04:46.680Z	  └ other shared chunks (total)          1.84 kB
+2026-12-04T20:04:46.680Z	
+2026-12-04T20:04:46.681Z	
+2026-12-04T20:04:46.682Z	○  (Static)  prerendered as static content
+2026-12-04T20:04:46.682Z	
+2026-12-04T20:04:46.950Z	Cloudflare static frontend assets built into cloudflare/public
+2026-12-04T20:04:46.975Z	Success: Build command completed
+2026-12-04T20:04:47.194Z	Executing user deploy command: npx wrangler deploy
+2026-12-04T20:04:48.681Z	npm warn exec The following package was not found and will be installed: wrangler@4.171.0
+2026-12-04T20:04:58.113Z	npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+2026-12-04T20:05:03.255Z	
+2026-12-04T20:05:03.255Z	 ⛅️ wrangler 4.171.0
+2026-12-04T20:05:03.255Z	────────────────────
+2026-12-04T20:05:03.302Z	[custom build] Running: node cloudflare/build-assets.mjs
+2026-12-04T20:05:04.698Z	[custom build]    ▲ Next.js 15.5.29
+2026-12-04T20:05:04.698Z	[custom build] 
+2026-12-04T20:05:04.698Z	[custom build] 
+2026-12-04T20:05:04.698Z	[custom build] 
+2026-12-04T20:05:04.726Z	[custom build]    Creating an optimized production build ...
+2026-12-04T20:05:04.726Z	[custom build] 
+2026-12-04T20:05:04.756Z	[custom build]    Using tsconfig file: tsconfig.cf.json
+2026-12-04T20:05:04.756Z	[custom build] 
+2026-12-04T20:05:07.919Z	[custom build]  ✓ Compiled successfully in 3.1s
+2026-12-04T20:05:07.919Z	[custom build] 
+2026-12-04T20:05:07.923Z	[custom build]    Skipping linting
+2026-12-04T20:05:07.924Z	[custom build] 
+2026-12-04T20:05:07.924Z	[custom build]    Checking validity of types ...
+2026-12-04T20:05:07.924Z	[custom build] 
+2026-12-04T20:05:12.328Z	[custom build]    Collecting page data ...
+2026-12-04T20:05:12.329Z	[custom build] 
+2026-12-04T20:05:13.591Z	[custom build]    Generating static pages (0/4) ...
+2026-12-04T20:05:13.591Z	[custom build] 
+2026-12-04T20:05:14.286Z	[custom build]    Generating static pages (1/4) 
+2026-12-04T20:05:14.286Z	[custom build] 
+2026-12-04T20:05:14.287Z	[custom build]    Generating static pages (2/4) 
+2026-12-04T20:05:14.288Z	[custom build] 
+2026-12-04T20:05:14.288Z	[custom build]    Generating static pages (3/4) 
+2026-12-04T20:05:14.288Z	[custom build]  ✓ Generating static pages (4/4)
+2026-12-04T20:05:14.288Z	[custom build] 
+2026-12-04T20:05:14.712Z	[custom build]    Finalizing page optimization ...
+2026-12-04T20:05:14.712Z	[custom build] 
+2026-12-04T20:05:14.712Z	[custom build]    Collecting build traces ...
+2026-12-04T20:05:14.713Z	[custom build] 
+2026-12-04T20:05:19.909Z	[custom build]    Exporting (0/2) ...
+2026-12-04T20:05:19.909Z	[custom build] 
+2026-12-04T20:05:20.151Z	[custom build]  ✓ Exporting (2/2)
+2026-12-04T20:05:20.152Z	[custom build] 
+2026-12-04T20:05:20.161Z	[custom build] 
+2026-12-04T20:05:20.161Z	[custom build] 
+2026-12-04T20:05:20.163Z	[custom build] Route (app)                                 Size  First Load JS
+2026-12-04T20:05:20.163Z	[custom build] ┌ ○ /                                    68.7 kB         171 kB
+2026-12-04T20:05:20.164Z	[custom build] └ ○ /_not-found                            993 B         103 kB
+2026-12-04T20:05:20.164Z	[custom build] + First Load JS shared by all             102 kB
+2026-12-04T20:05:20.165Z	[custom build]   ├ chunks/255-d98a8cbc9cb07ed7.js       46.4 kB
+2026-12-04T20:05:20.165Z	[custom build]   ├ chunks/4bd1b696-21f374d1156f834a.js  54.2 kB
+2026-12-04T20:05:20.165Z	[custom build]   └ other shared chunks (total)          1.84 kB
+2026-12-04T20:05:20.165Z	[custom build] 
+2026-12-04T20:05:20.165Z	[custom build] 
+2026-12-04T20:05:20.166Z	[custom build] 
+2026-12-04T20:05:20.166Z	[custom build] ○  (Static)  prerendered as static content
+2026-12-04T20:05:20.166Z	[custom build] 
+2026-12-04T20:05:20.166Z	[custom build] 
+2026-12-04T20:05:20.256Z	[custom build] Cloudflare static frontend assets built into cloudflare/public
+2026-12-04T20:05:20.257Z	[custom build] 
+2026-12-04T20:05:20.340Z	▲ [WARNING] Failed to match Worker name. Your config file is using the Worker name "telegram-optin-manager-worker", but the CI system expected "number". Overriding using the CI provided Worker name. Workers Builds connected builds will attempt to open a pull request to resolve this config name mismatch.
+2026-12-04T20:05:20.340Z	
+2026-12-04T20:05:20.340Z	
+2026-12-04T20:05:22.096Z	🌀 Building list of assets...
+2026-12-04T20:05:22.098Z	✨ Read 53 files from the assets directory /opt/buildhome/repo/cloudflare/public
+2026-12-04T20:05:22.114Z	🌀 Starting asset upload...
+2026-12-04T20:05:23.162Z	🌀 Found 29 new or modified static assets to upload. Proceeding with upload...
+2026-12-04T20:05:23.162Z	+ /_next/static/nChG5O_9cS6C03w9Sp8Ng/_buildManifest.js
+2026-12-04T20:05:23.163Z	+ /_next/static/media/9754fd1e347c437b-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/media/11c4c3cba9a7e226-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/media/73cb51aac9c97f90-s.woff2
+2026-12-04T20:05:23.163Z	+ /index.txt
+2026-12-04T20:05:23.163Z	+ /_next/static/media/279bb7a1be217873-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/media/549c72aca63c3e8a-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/media/af5dd2b5d3f396f3-s.p.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/css/5174fc6be32bde61.css
+2026-12-04T20:05:23.163Z	+ /_next/static/chunks/372-60aff4575ac9511d.js
+2026-12-04T20:05:23.163Z	+ /_next/static/chunks/app/layout-93e4ef43b2804e98.js
+2026-12-04T20:05:23.163Z	+ /_next/static/media/dc4d8d7cae82600c-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/media/bfede01fd09039d8-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/media/ef4d5661765d0e49-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/media/f198ae9a2620d439-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/media/d51fd126416ee4c8-s.woff2
+2026-12-04T20:05:23.163Z	+ /index.html
+2026-12-04T20:05:23.163Z	+ /_next/static/media/d9a2293b6b8212a5-s.p.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/chunks/app/page-47b8164adf6a31f5.js
+2026-12-04T20:05:23.163Z	+ /_next/static/chunks/255-d98a8cbc9cb07ed7.js
+2026-12-04T20:05:23.163Z	+ /_next/static/media/a850a10de48942a7-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/chunks/webpack-42b37da1bdeb79c5.js
+2026-12-04T20:05:23.163Z	+ /_next/static/media/c67326d545bf0a00-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/media/58f386aa6b1a2a92-s.woff2
+2026-12-04T20:05:23.163Z	+ /_next/static/media/82179190dde1591d-s.woff2
+2026-12-04T20:05:23.164Z	+ /_next/static/media/36bf3e92c0d6f837-s.woff2
+2026-12-04T20:05:23.164Z	+ /_next/static/media/cdec7fa3927eb560-s.p.woff2
+2026-12-04T20:05:23.164Z	+ /404.html
+2026-12-04T20:05:23.164Z	+ /_next/static/chunks/main-b586f375faf10646.js
+2026-12-04T20:05:23.858Z	Uploaded 9 of 29 assets
+2026-12-04T20:05:24.154Z	Uploaded 19 of 29 assets
+2026-12-04T20:05:24.193Z	Uploaded 29 of 29 assets
+2026-12-04T20:05:24.194Z	✨ Success! Uploaded 29 files (12 already uploaded) (1.03 sec)
+2026-12-04T20:05:24.194Z	
+2026-12-04T20:05:24.212Z	Total Upload: 120.55 KiB / gzip: 28.93 KiB
+2026-12-04T20:05:24.672Z	Your Worker has access to the following bindings:
+2026-12-04T20:05:24.672Z	Binding                                            Resource                  
+2026-12-04T20:05:24.672Z	env.DB (optin-numbers-db)                          D1 Database               
+2026-12-04T20:05:24.672Z	env.ASSETS                                         Assets                    
+2026-12-04T20:05:24.672Z	env.BOT_USERNAME ("OptInVerifyBot")                Environment Variable      
+2026-12-04T20:05:24.672Z	env.TELEGRAM_ADMIN_CHAT_ID ("")                    Environment Variable      
+2026-12-04T20:05:24.672Z	
+2026-12-04T20:05:24.678Z	
+2026-12-04T20:05:24.678Z	Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
+2026-12-04T20:05:24.679Z	
+2026-12-04T20:05:24.680Z	✘ [ERROR] A request to the Cloudflare API (/accounts/34374627befc6684fac5904a9477b76d/workers/scripts/number/versions) failed.
+2026-12-04T20:05:24.681Z	
+2026-12-04T20:05:24.681Z	  binding DB of type d1 must have a valid `database_id` specified [code: 10021]
+2026-12-04T20:05:24.681Z	  To learn more about this error, visit: https://developers.cloudflare.com/workers/observability/errors/#validation-errors-10021
+2026-12-04T20:05:24.681Z	
+2026-12-04T20:05:24.681Z	  
+2026-12-04T20:05:24.681Z	  If you think this is a bug, please open an issue at: https://github.com/cloudflare/workers-sdk/issues/new/choose
+2026-12-04T20:05:24.681Z	
+2026-12-04T20:05:24.681Z	
+2026-12-04T20:05:24.695Z	🪵  Logs were written to "/opt/buildhome/.config/.wrangler/logs/wrangler-2026-12-04_20-05-03_149.log"
+2026-12-04T20:05:24.769Z	Failed: error occurred while running deploy command
